@@ -1,4 +1,6 @@
 # Secrets, keys, certificates, tokens
+.ssh/
+sensetv_ed25519*
 *.key
 *.pem
 *.crt
