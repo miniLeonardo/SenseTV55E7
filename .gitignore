@@ -1,0 +1,95 @@
+# =====================================================================
+#  SenseTV55E7 – strikte .gitignore
+#  Ziel: NIEMALS Schlüssel, Tokens, Zertifikate, Backups oder TV-Dumps
+#  ins Repository gelangen lassen.
+# =====================================================================
+
+# --- SSH-Schlüssel (privat UND öffentlich – öffentliche Keys gehören
+#     nicht ins Repo, sie verraten Host-/User-Zuordnung) ---------------
+id_ed25519*
+id_rsa*
+id_ecdsa*
+id_dsa*
+*_ed25519
+*_ed25519.pub
+*.key
+*.pem
+*.ppk
+*.p8
+known_hosts*
+authorized_keys*
+ssh_host_*
+ssh/
+.ssh/
+keys/
+secrets/
+
+# --- Zertifikate / Keystores (z. B. VIDAA-MQTT-Client-Zertifikate) ---
+*.crt
+*.cer
+*.der
+*.csr
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.truststore
+certs/
+cert/
+
+# --- Tokens, Zugangsdaten, Pairing-Daten -----------------------------
+.env
+.env.*
+!.env.example
+*.token
+*token*.json
+*credentials*
+*secret*
+*password*
+*.passwd
+pairing*.json
+mqtt_auth*
+auth*.json
+# Lokale, nicht zu teilende Konfiguration
+*.local.*
+local/
+.claude/settings.local.json
+
+# --- Backups & TV-Dumps ----------------------------------------------
+backups/
+/backups/
+*.bak
+*.orig
+*.tar
+*.tar.gz
+*.tgz
+*.img
+*.bin
+dumps/
+tv-dumps/
+logs/
+*.log
+
+# --- Python ----------------------------------------------------------
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.uv-cache/
+
+# --- Upstream-Klon (wird separat verwaltet, siehe UPSTREAM.md) --------
+/alvidaa/
+
+# --- OS / Editor -----------------------------------------------------
+Thumbs.db
+desktop.ini
+.DS_Store
+*.swp
+*~
+.vscode/
+.idea/
