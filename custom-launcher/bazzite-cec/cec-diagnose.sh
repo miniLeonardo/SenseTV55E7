@@ -15,7 +15,19 @@ echo "===== Eingabegeraete (CEC-Tasten kommen von einem dieser Geraete)"
 grep -E "^N: Name=" /proc/bus/input/devices | grep -i -E "cec|sense" || echo "(kein CEC-Eingabegeraet)"
 echo "===== Letzte Tasten/Ereignisse"
 journalctl -u sense-cec-bridge -n 20 --no-pager 2>/dev/null
-echo "===== VRR (AMD): vom TV gemeldeter Bereich je HDMI-Anschluss"
-for f in /sys/kernel/debug/dri/*/HDMI-A-*/vrr_range; do [ -e "$f" ] && echo "$f: $(tr '\n' ' ' < "$f")"; done
-for c in /sys/class/drm/card*-HDMI-A-*; do [ -e "$c/status" ] && echo "$(basename "$c"): $(cat "$c/status")"; done
-echo "Hinweis: 'Min: 0 Max: 0' = TV meldet kein VRR -> am TV HDMI2 auf 'Erweitert' und FreeSync einschalten."
+echo "===== Angeschlossene Anzeigen (HDMI kann bei der Steam Machine auch als DP-x erscheinen)"
+for c in /sys/class/drm/card*-*; do
+  [ "$(cat "$c/status" 2>/dev/null)" = connected ] || continue
+  echo "$(basename "$c"): $(head -n 3 "$c/modes" 2>/dev/null | tr '\n' ' ')"
+done
+echo "===== VRR (AMD): vom TV gemeldeter Bereich je Anschluss"
+mountpoint -q /sys/kernel/debug || mount -t debugfs none /sys/kernel/debug 2>/dev/null
+found=0
+for f in /sys/kernel/debug/dri/*/*/vrr_range; do
+  [ -e "$f" ] || continue
+  found=1
+  echo "$(basename "$(dirname "$f")"): $(tr '\n' ' ' < "$f")"
+done
+[ "$found" = 1 ] || echo "(kein vrr_range in debugfs - kein amdgpu oder debugfs gesperrt)"
+echo "Erwartet am Hisense 55E7NQ (HDMI2, erweitertes Format): Min: 48 Max: 60"
+echo "'Min: 0 Max: 0' = VRR kommt nicht an (TV-HDMI-Format pruefen bzw. Kernel ohne HDMI-Forum-VRR)."

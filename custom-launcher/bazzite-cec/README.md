@@ -76,18 +76,29 @@ Lautstärke steuert immer der TV selbst; welche weiteren Tasten der TV per CEC w
 
 ## VRR mit der Steam Machine / Bazzite
 
-Am **TV** stellt der Custom Launcher sicher (`config.js` → `video`): FreeSync (VRR) an, ALLM an und
-beim Wechsel auf „Bazzite PC“ HDMI2 im **erweiterten Signalformat** (Voraussetzung für VRR).
-Das Ergebnis steht im TV-Log (`[Sense Launcher]: video …`, `hdmiFormat HDMI2: …`, `video@45s … "vrr":…`).
+Was der TV an HDMI2 meldet (EDID aus `/vendor/tvconfig/EDID_BIN/Hisense_EDID2_4k2k_*.bin`, mit
+`edid-decode` geprüft):
+
+| | Standardformat | Erweitertes Format |
+|---|---|---|
+| Höchste Modi | 4K@60, 1080p@120 | 4K@60, 1080p@120 |
+| VRR (HDMI Forum) | – | **48–60 Hz** (inkl. CinemaVRR) |
+| FreeSync (AMD) | – | – |
+| 4K@120/144, HDMI-FRL | – | – (60-Hz-Panel; 144 Hz hat nur der 55E7NQ **PRO**) |
+
+Am **TV** stellt der Custom Launcher sicher (`config.js` → `video`): HDMI2 im **erweiterten
+Signalformat** (ohne dieses kein VRR) und Spielmodus **Auto** (ALLM). Ergebnis im TV-Log
+(`[Sense Launcher]: video …`, `hdmiFormat HDMI2: …`, `video@45s … "vrr":…`).
 
 Am **PC**:
 
-1. Steam (Spielmodus) → *Einstellungen → Anzeige* → **Variable Bildwiederholrate (VRR) aktivieren**.
-2. Den optionalen **4K/144-Hz-HDMI-Modus (FRL) nicht aktivieren** – laut aktuellen Berichten schaltet
-   er unter SteamOS/Linux VRR ab.
-3. Prüfen: `sudo sense-cec-diagnose` zeigt unter „VRR“ den vom TV gemeldeten Bereich
-   (z. B. `Min: 48 Max: 120`). `Min: 0 Max: 0` heißt: der TV meldet über HDMI2 kein VRR.
-4. Am TV zeigt die Spielleiste (Game Bar) bzw. das Info-Menü während eines Spiels „VRR“ an.
+1. Steam (Spielmodus) → *Einstellungen → Anzeige* → **Variable Bildwiederholrate (VRR) aktivieren**,
+   Auflösung 3840×2160 bei **60 Hz**. Im KDE-Desktop: *Systemeinstellungen → Anzeige → Adaptive Sync: Automatisch*.
+2. Kein 4K/144-Hz-(FRL-)Modus – der TV kann ihn nicht, und unter SteamOS schaltet er VRR ab.
+3. Der TV bietet nur **HDMI-Forum-VRR** (kein FreeSync). Ob der laufende Kernel das unterstützt
+   (SteamOS ab 3.8.6 für die Steam Machine), zeigt `sudo sense-cec-diagnose`: `Min: 48 Max: 60`.
+4. VRR-Fenster 48–60 Hz: unter 48 fps greift kein VRR (keine Bildverdopplung), also auf 48–60 fps
+   zielen. Für schnelle Spiele alternativ **1080p@120 Hz** (dann ohne VRR).
 
 ## Entfernen
 
