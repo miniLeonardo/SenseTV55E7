@@ -2,12 +2,17 @@
 Description=Sense CEC Bridge (TV-Fernbedienung, TV wecken, Standby-Synchronisation)
 After=systemd-udev-settle.service network.target
 Wants=systemd-udev-settle.service
+StartLimitIntervalSec=120
+StartLimitBurst=5
 
 [Service]
 Type=simple
 ExecStart=/usr/bin/python3 /usr/local/bin/sense-cec-bridge.py
-Restart=always
-RestartSec=3
+Restart=on-failure
+RestartSec=10
+# Exit-Code 3 = keine CEC-Hardware vorhanden -> nicht endlos neu starten
+RestartPreventExitStatus=3
+SuccessExitStatus=3
 Environment=PYTHONUNBUFFERED=1
 
 [Install]

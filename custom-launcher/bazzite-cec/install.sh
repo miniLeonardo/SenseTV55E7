@@ -18,6 +18,14 @@ if ls /dev/cec[0-9]* >/dev/null 2>&1; then
   for dev in /dev/cec[0-9]*; do echo "--- $dev"; cec-ctl -d "$dev" 2>/dev/null | sed -n '1,30p' || true; done
   echo "--- CEC-Topologie (welche Geraete der Bus kennt)"
   cec-ctl -S 2>/dev/null | sed -n '1,30p' || true
+  if command -v cecd >/dev/null; then
+    echo
+    echo "HINWEIS: Valves cecd ist vorhanden. Fuer eingebautes CEC ist Bazzites Native-Modus die bessere Wahl"
+    echo "         (Fernbedienung per uinput inklusive). Als normaler Benutzer ausfuehren:  ujust cec-mode native"
+    echo "         Diese Bridge wird dann nicht benoetigt und daher nicht aktiviert."
+    systemctl disable --now sense-cec-bridge.service >/dev/null 2>&1 || true
+    exit 0
+  fi
 else
   echo "Kein /dev/cec* -> Backend: libcec (USB-Adapter, z. B. Pulse-Eight)"
   if ! command -v cec-client >/dev/null; then
@@ -25,6 +33,16 @@ else
     exit 1
   fi
   cec-client -l 2>/dev/null | sed -n '1,25p' || true
+  if cec-client -l 2>/dev/null | grep -q -i "Found devices: *NONE"; then
+    echo
+    echo "ERGEBNIS: Dieser PC hat KEINE fuer Linux sichtbare CEC-Hardware (kein /dev/cec*, kein USB-Adapter)."
+    echo "  Die HDMI-Ausgaenge von AMD/NVIDIA-Grafikkarten fuehren kein CEC. Ohne CEC-Hardware kann der PC"
+    echo "  keine Fernbedienungstasten vom TV empfangen - das laesst sich nicht per Software nachruesten."
+    echo "  Abhilfe: USB-CEC-Adapter (z. B. Pulse-Eight USB-CEC) zwischen PC und TV, danach install.sh erneut."
+    echo "  Die Bridge wird nicht aktiviert (keine Neustart-Schleife)."
+    systemctl disable --now sense-cec-bridge.service >/dev/null 2>&1 || true
+    exit 0
+  fi
 fi
 [ -e /dev/uinput ] || modprobe uinput || true
 [ -e /dev/uinput ] || { echo "/dev/uinput nicht verfuegbar"; exit 1; }

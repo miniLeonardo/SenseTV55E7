@@ -29,6 +29,19 @@ kscreen-doctor -o
 kscreen-doctor output.HDMI-A-1.vrrpolicy.automatic
 ```
 
+## Wenn `install.sh` „keine CEC-Hardware“ meldet
+
+Dann sieht Linux weder ein eingebautes CEC-Gerät (`/dev/cec*`) noch einen USB-CEC-Adapter
+(`cec-client -l` → `Found devices: NONE`). Die HDMI-Ausgänge von AMD/NVIDIA-Grafikkarten führen kein
+CEC – ohne CEC-Hardware kann der PC keine Fernbedienungstasten empfangen, auch Bazzites eigene
+CEC-Dienste (`ujust cec-mode`) haben dann nichts zum Ansprechen. Möglichkeiten:
+
+- **USB-CEC-Adapter** (z. B. Pulse-Eight USB-CEC) zwischen PC und TV, danach `sudo ./install.sh` erneut.
+- **Gerät mit eingebautem CEC** (z. B. Valves Steam Machine): dann `ujust cec-mode native` (Valves cecd
+  inkl. Fernbedienung); diese Bridge wird nicht benötigt.
+
+Die Bridge beendet sich in diesem Fall mit Exit-Code 3 und wird nicht neu gestartet.
+
 ## Warum die Fernbedienung bisher nicht ging
 
 Im TV-Log (Hisense 55E7NQ) erscheint auf HDMI2 bei jedem Tastendruck:

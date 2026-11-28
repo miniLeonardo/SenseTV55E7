@@ -532,16 +532,44 @@ class Bridge:
             self.backend.close()
 
 
-def make_backend(cfg):
+EXIT_NO_HARDWARE = 3   # sense-cec-bridge.service: RestartPreventExitStatus=3
+
+
+class NoCecHardware(RuntimeError):
+    pass
+
+
+def libcec_adapters(cfg, runner=subprocess.run):
+    """Anzahl der von libCEC gefundenen Adapter (cec-client -l)."""
+    try:
+        out = runner([cfg.get("cec_client", "cec-client"), "-l"], capture_output=True, text=True,
+                     timeout=20, check=False).stdout or ""
+    except (OSError, subprocess.SubprocessError):
+        return 0
+    if re.search(r"Found devices:\s*NONE", out, re.I):
+        return 0
+    m = re.search(r"Found devices:\s*(\d+)", out, re.I)
+    return int(m.group(1)) if m else len(re.findall(r"^device:", out, re.I | re.M))
+
+
+def make_backend(cfg, runner=subprocess.run):
     choice = cfg.get("backend", "auto").strip().lower()
     if choice == "kernel" or (choice == "auto" and glob.glob("/dev/cec[0-9]*")):
         return KernelBackend(cfg)
+    if choice == "auto" and not str(cfg.get("adapter", "")).strip() and libcec_adapters(cfg, runner) == 0:
+        raise NoCecHardware("keine CEC-Hardware: kein /dev/cec* und libCEC findet keinen Adapter")
     return LibcecBackend(cfg)
 
 
 def main():
     cfg = load_config()
-    backend = make_backend(cfg)
+    try:
+        backend = make_backend(cfg)
+    except NoCecHardware as exc:
+        log(str(exc))
+        log("Die Grafikkarten-HDMI-Ausgaenge (AMD/NVIDIA) haben kein CEC. Abhilfe: USB-CEC-Adapter "
+            "(z. B. Pulse-Eight) oder Geraet mit eingebautem CEC. Dienst beendet sich (kein Neustart).")
+        sys.exit(EXIT_NO_HARDWARE)
     log("Backend: " + backend.name)
     keyboard = VirtualKeyboard(cfg.get("osd_name", "Bazzite PC") + " CEC", [KEY[k] for k in cfg["keymap"].values()])
     try:

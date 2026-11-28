@@ -71,6 +71,19 @@ Ausrollen (TV, root-SSH Port 8008):
 4. Detached starten: `/bin/sh -c 'trap "" HUP; exec /bin/sh /var/local/alvidaa/switch-home.sh switch'`.
 5. Kontrolle: `/var/local/alvidaa/switch.done` und `grep "Sense Launcher" /var/log/log.txt*`.
 
+## 3b. Schnell testen
+
+```powershell
+# Zustand auf dem TV: laufender Build vs. lokaler Build, letzte Launcher-Meldungen, Fehler, CEC-Weitergabe
+.\custom-launcher\tools\tv-check.ps1
+.\custom-launcher\tools\tv-check.ps1 -Watch     # neue Meldungen live, waehrend man am TV testet
+```
+
+Checkliste am TV (je ca. 10 s): Home → Leiste ←/→ (Kacheln scharf) · ↓ öffnet Drawer: Eingänge,
+„Weitere Eingänge ›“, Wetter + Gaming-Kachel · Rot = Eingänge · Grün = Bazzite (Hinweis bei Signal) ·
+Gelb = Jellyfin · Blau = TV-Einstellungen, Blau 2× = Bildmodus-Hinweis · Hamburger = Schnelleinstellungen ·
+Drawer → Einstellungen → Hintergrund ‹ › · Bildschirmschoner: `screensaver.minutes` testweise auf 1.
+
 ## 4. Diagnose
 
 Der Launcher schreibt über den Stock-Logger nach `/var/log/log.txt` (Präfix `[Sense Launcher]`):

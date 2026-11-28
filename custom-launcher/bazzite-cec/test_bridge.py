@@ -112,6 +112,28 @@ class BridgeTest(unittest.TestCase):
         b.wake_tv()
         self.assertEqual(self.be.sent[-2:], ["image_view_on", "active_source"])
 
+    def test_no_cec_hardware_is_detected_instead_of_crash_loop(self):
+        cfg = bridge.load_config(os.devnull)
+
+        class Out:
+            def __init__(self, text):
+                self.stdout = text
+
+        # exakt die Ausgabe von cec-client -l auf dem Bazzite-PC
+        none = "libCEC version: 7.1.1, ... features: P8_USB, DRM, P8_detect, randr, Linux_kernel_API\nFound devices: NONE\n"
+        self.assertEqual(bridge.libcec_adapters(cfg, runner=lambda *a, **k: Out(none)), 0)
+        one = "Found devices: 1\n\ndevice:              1\ncom port:            /dev/ttyACM0\n"
+        self.assertEqual(bridge.libcec_adapters(cfg, runner=lambda *a, **k: Out(one)), 1)
+        orig = bridge.glob.glob
+        bridge.glob.glob = lambda pattern: []
+        try:
+            with self.assertRaises(bridge.NoCecHardware):
+                bridge.make_backend(cfg, runner=lambda *a, **k: Out(none))
+            self.assertEqual(bridge.make_backend(cfg, runner=lambda *a, **k: Out(one)).name, "libcec")
+        finally:
+            bridge.glob.glob = orig
+        self.assertEqual(bridge.EXIT_NO_HARDWARE, 3)
+
     def test_libcec_command_line(self):
         cfg = bridge.load_config(os.devnull)
         cfg["adapter"] = "/dev/ttyACM0"
