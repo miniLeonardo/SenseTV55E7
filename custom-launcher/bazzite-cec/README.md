@@ -2,6 +2,20 @@
 
 ## Schnellstart (Terminal auf dem Bazzite-PC)
 
+**Vorher: Bazzite aktuell?** Der VRR-Schalter `ujust configure-amd-hdmi21` gibt es erst ab Bazzite 44.
+Fehlt er („Justfile does not contain recipe configure-amd-hdmi21“), zuerst aktualisieren:
+
+```bash
+rpm-ostree status -b | sed -n '1,8p'   # gebootetes Image (Tag nach dem letzten ":") und Version
+brh                                    # Bazzite Rollback Helper: aktiver und ausstehender Stand
+ujust update                           # offizielles Update (System, Flatpaks, Container)
+systemctl reboot
+# Danach noch Fedora 42 (uname -r endet auf .fc42)? Dann auf den Stable-Kanal wechseln und neu starten:
+#   brh rebase stable && systemctl reboot
+```
+
+Die vorherige Version bleibt im Bootmenü wählbar (Rückweg: `rpm-ostree rollback`).
+
 ```bash
 # 1) Paket holen bzw. aktualisieren
 git clone --depth 1 https://github.com/miniLeonardo/SenseTV55E7.git ~/SenseTV55E7 2>/dev/null \

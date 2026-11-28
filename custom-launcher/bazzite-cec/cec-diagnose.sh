@@ -3,13 +3,17 @@
 echo "===== System"
 echo "Geraet : $(cat /sys/class/dmi/id/sys_vendor 2>/dev/null) $(cat /sys/class/dmi/id/product_name 2>/dev/null)"
 echo "Kernel : $(uname -r)"
+echo "System : $(. /etc/os-release 2>/dev/null; echo "${PRETTY_NAME:-?}")"
 grep -h '^CEC_MODE=' /etc/default/cec-control 2>/dev/null | sed 's/^/Bazzite /' || true
 echo "cecd   : $(command -v cecd || echo 'nicht vorhanden')"
 echo "cec-ctl: $(command -v cec-ctl || echo 'nicht vorhanden')   cec-client: $(command -v cec-client || echo 'nicht vorhanden')"
 if grep -q 'amdgpu.dcfeaturemask=0x402' /proc/cmdline; then
   echo "AMD HDMI 2.1/VRR (amdgpu.dcfeaturemask=0x402): AKTIV"
-else
+elif grep -rqs 'configure-amd-hdmi21' /usr/share/ublue-os/just/; then
   echo "AMD HDMI 2.1/VRR (amdgpu.dcfeaturemask=0x402): aus  -> aktivieren: ujust configure-amd-hdmi21 enable, dann Neustart"
+else
+  echo "AMD HDMI 2.1/VRR: in dieser Bazzite-Version NICHT verfuegbar (erst ab Bazzite 44)"
+  echo "                  -> zuerst aktualisieren: ujust update (bzw. brh rebase stable), Neustart"
 fi
 
 echo "===== CEC-Hardware"
@@ -26,7 +30,7 @@ if command -v cec-client >/dev/null; then
   echo "libCEC-Adapter: $(cec-client -l 2>/dev/null | grep -i 'Found devices' || echo '?')"
 fi
 lsusb 2>/dev/null | grep -i -E "pulse|2548:|cec" || echo "kein USB-CEC-Adapter (lsusb)"
-dmesg 2>/dev/null | grep -i cec | tail -n 5
+dmesg 2>/dev/null | grep -i -w cec | grep -v "Modules linked in" | tail -n 5
 
 echo "===== Dienste"
 systemctl list-units --all --no-legend '*cec*' 2>/dev/null | sed 's/^/  /'
@@ -55,5 +59,5 @@ for f in /sys/kernel/debug/dri/*/*/vrr_range; do
 done
 [ ${#seen[@]} -gt 0 ] || echo "(kein vrr_range lesbar)"
 echo "Erwartet am Hisense 55E7NQ (HDMI2, erweitertes Format): Min: 48 Max: 60"
-echo "'Min: 0 Max: 0': Der TV bietet nur HDMI-Forum-VRR (kein FreeSync). Unter Bazzite den experimentellen"
-echo "AMD-HDMI-2.1-Pfad aktivieren (ujust configure-amd-hdmi21 enable, Neustart) und erneut pruefen."
+echo "'Min: 0 Max: 0': Der TV bietet nur HDMI-Forum-VRR (kein FreeSync). Unter Bazzite (ab Version 44) den"
+echo "experimentellen AMD-HDMI-2.1-Pfad aktivieren (ujust configure-amd-hdmi21 enable, Neustart) und erneut pruefen."
