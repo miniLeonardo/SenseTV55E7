@@ -23,6 +23,7 @@ Free-My-TV-Frontends (`free-my-tv-web-50u7dse`). Alle eigenen Dateien liegen unt
 | Tasten | Hamburger/Menü (409) → Schnelleinstellungen; Rot = Eingänge, Grün = Bazzite, Gelb = Jellyfin, Blau = TV-Einstellungen, **Blau 2× bzw. halten = Bildmodus** (Standard → Kino Tag → Filmmaker → Dynamisch) |
 | HDMI-CEC (TV) | Launcher stellt beim Start CEC an, „Geräte autom. ein/aus“ und „TV autom. einschalten“ sicher und protokolliert erkannte CEC-Geräte |
 | HDMI-CEC (PC) | `custom-launcher/bazzite-cec/`: meldet den PC als Wiedergabegerät/aktive Quelle an (Voraussetzung für die Tastenweitergabe des TVs, TV-Log `m_deviceActive=0`), Fernbedienung → Steam Big Picture, PC weckt TV, TV-Standby-Aktion; Kernel-CEC (`/dev/cec*`, Steam Machine) oder libCEC (USB-Adapter) |
+| Gaming-Kachel | Im Drawer rechts neben dem Wetter: Signal an HDMI2, Auflösung · Hz, VRR aktiv/inaktiv (48–60 Hz), Spielmodus, HDMI-Format, HDR, Zeitpunkt der letzten Messung (gemessen alle 15 s, solange HDMI2 aktiv ist) |
 | VRR / Gaming | HDMI2 im erweiterten Signalformat (beim Wechsel auf Bazzite sichergestellt), Spielmodus „Auto“ (ALLM); VRR läuft auf dem 55E7NQ ohne eigenen Schalter. Diagnose im TV-Log (`video …`) und am PC (`sense-cec-diagnose`) |
 | Werbung/Tracking | Eigener Launcher ohne Werbekacheln; AdGuard-Liste `custom-launcher/adguard/vidaa-blocklist.txt` für Startwerbung (`ads`-Modul), ACR (`acr.unruly.co`) und Telemetrie |
 
@@ -42,7 +43,7 @@ Free-My-TV-Frontends (`free-my-tv-web-50u7dse`). Alle eigenen Dateien liegen unt
 | Buttons oben rechts | `showTopButtons` (Standard `false`, da redundant zum Drawer) |
 | Bazzite-Hinweis | `bazziteReadyHint` |
 | CEC-Schalter des TVs | `cec.ensure` |
-| Gaming/VRR | `video.ensure` (`gameResponse`: 0 Aus, 1 An, 2 Auto), `video.bazziteHdmiFormat` (0 Standard, 1 Erweitert, 3 Erweitert 144/240 Hz, 2 Auto) |
+| Gaming/VRR | `video.ensure` (`gameResponse`: 0 Aus, 1 An, 2 Auto – wird nur gesetzt, wenn „Aus“), `video.bazziteHdmiFormat` (0 Standard, 1 Erweitert, 3 Erweitert 144/240 Hz, 2 Auto), `video.panel` (Gaming-Kachel), `video.vrrRange` |
 
 Neue Vektor-Logos: Eintrag in `custom-launcher/logos.json` (`match`, `svg` = `si:<slug>` oder `commons:<Datei>`, `bg`, optional `color`/`scale`).
 

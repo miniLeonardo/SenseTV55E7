@@ -65,6 +65,13 @@ body.no-quotes #quotes { display: none; }
 #colorhint .dot.green { background: #30D158; }
 #colorhint .dot.yellow { background: #FFD60A; }
 #colorhint .dot.blue { background: #0A84FF; }
+/* Gaming-Kachel im Drawer */
+.gaming .big { position: absolute; left: 34px; right: 34px; top: 78px; font-size: 52px; font-weight: 600; line-height: 60px; white-space: nowrap; overflow: hidden; font-feature-settings: 'tnum'; }
+.gaming .line { position: absolute; left: 34px; right: 34px; font-size: 27px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gaming .muted { font-size: 22px; color: #6E6E73; }
+.night .gaming .muted { color: rgba(255, 255, 255, 0.6); }
+.gaming .ok { color: #248A3D; }
+.night .gaming .ok { color: #30D158; }
 /* Hintergrundbild: statisches JPEG, nur Opacity-Uebergang (keine Filter/Blur -> GPU-schonend) */
 #wall { background-size: cover; background-position: center; background-repeat: no-repeat; opacity: 0; -webkit-transition: opacity 0.6s; transition: opacity 0.6s; }
 #wall.on { opacity: 1; }
@@ -354,6 +361,84 @@ function patchHome(source) {
     home,
     '  function closeDrawer() {',
     '  function closeDrawer() {\n    if (Native.showHiddenInputs) { Native.showHiddenInputs = false; renderDrawer(); }'
+  );
+
+  // 4c. Gaming-Kachel im Drawer (rechts neben dem Wetter, anstelle der ausgeschalteten Kursanzeige)
+  home = replaceOnce(
+    home,
+    '    var wx = Prefs.weather(), coins = Data.activeCoins(), qt = coins.length > 0;',
+    '    var wx = Prefs.weather(), coins = Data.activeCoins(), qt = coins.length > 0;\n' +
+    '    var gm = !qt && CONFIG.gamingPanel !== false && !!TV.gaming;'
+  );
+  home = replaceOnce(
+    home,
+    "      w.style.width = ((qt ? split - 16 : 1840) - 80) + 'px';",
+    "      w.style.width = ((qt || gm ? split - 16 : 1840) - 80) + 'px';"
+  );
+  home = replaceOnce(
+    home,
+    `      renderPrices(q, coins);
+    }
+  }`,
+    `      renderPrices(q, coins);
+    }
+    if (gm) {
+      var g = el('div', 'panel glass gaming', d), gl = wx ? split + 16 : 80;
+      g.style.left = gl + 'px';
+      g.style.width = (1840 - gl) + 'px';
+      renderGaming(g);
+    }
+  }
+
+  var GAME_MODES = {0: 'Aus', 1: 'An', 2: 'Auto'};
+  var HDMI_FORMATS = {0: 'Standard', 1: 'Erweitert', 2: 'Auto', 3: 'Erweitert 144 Hz'};
+
+  /** Aufloesung, Hz und HDR aus video.getVideoInfo() (Feldreihenfolge je Firmware verschieden). */
+  function gamingSignal(info) {
+    var res = '', hz = '', hdr = '';
+    for (var i = 0; i < info.length; i++) {
+      var s = String(info[i] || '').replace(/^\\s+|\\s+$/g, '');
+      var m = /(\\d{3,4})\\s*[xX\\u00d7*]\\s*(\\d{3,4})/.exec(s);
+      if (!res && m) res = m[1] + ' \\u00d7 ' + m[2];
+      else if (!res && /^\\d{3,4}[pPiI]$/.test(s)) res = s;
+      var h = /(\\d{2,3}(?:\\.\\d+)?)\\s*Hz/i.exec(s) || /@\\s*(\\d{2,3}(?:\\.\\d+)?)/.exec(s);
+      if (!hz && h) hz = Math.round(parseFloat(h[1])) + ' Hz';
+      if (!hdr && /HDR|HLG|Dolby/i.test(s)) hdr = s;
+    }
+    return {res: res, hz: hz, hdr: hdr};
+  }
+
+  function ago(at) {
+    var min = Math.floor((Date.now() - at) / 60000);
+    if (min < 1) return tr('gerade eben');
+    if (min < 60) return trf('vor {n} Min.', {n: min});
+    var h = Math.floor(min / 60);
+    return h < 24 ? trf('vor {n} Std.', {n: h}) : trf('vor {n} Tagen', {n: Math.floor(h / 24)});
+  }
+
+  function renderGaming(card) {
+    TV.gaming(function (g) {
+      el('div', 'head', card, g.title + ' \\u00b7 ' + String(g.port).replace(/^HDMI(\\d)$/, 'HDMI $1'));
+      el('div', 'side' + (g.connected ? ' ok' : ''), card, g.connected ? tr('Signal') : tr('Kein Signal'));
+      var s = g.sample;
+      if (!s) {
+        el('div', 'big', card, tr('Noch keine Messung'));
+        el('div', 'line', card, tr('Einmal auf den PC wechseln, dann erscheinen hier')).style.top = '152px';
+        el('div', 'line', card, tr('Auflösung, Hz und VRR-Status.')).style.top = '192px';
+        return;
+      }
+      var sig = gamingSignal(s.info);
+      el('div', 'big', card, sig.res || sig.hz ? (sig.res || '?') + (sig.hz ? ' \\u00b7 ' + sig.hz : '') : tr('Kein Bildsignal'));
+      var vrrOn = Number(s.vrr) > 0;
+      var l1 = el('div', 'line', card, 'VRR: ' + (vrrOn ? tr('aktiv') : tr('inaktiv')) +
+        (CONFIG.vrrRange ? ' \\u00b7 ' + CONFIG.vrrRange : ''));
+      l1.style.top = '152px';
+      if (vrrOn) setClass(l1, 'ok', true);
+      el('div', 'line', card, tr('Spielmodus') + ': ' + (GAME_MODES[s.gameResponse] || '?') + ' \\u00b7 HDMI: ' +
+        (HDMI_FORMATS[s.hdmiFormat] || '?') + (sig.hdr ? ' \\u00b7 ' + sig.hdr : '')).style.top = '196px';
+      el('div', 'line muted', card, tr('Stand') + ': ' + ago(s.at)).style.top = '244px';
+    });
+  }`
   );
 
   // 5. Z.TOP activation: Start / Alle Apps / Eingaenge / VIDAA App Store / TV-Einstellungen / Einstellungen

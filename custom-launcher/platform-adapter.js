@@ -265,7 +265,10 @@
           try { supported = Number(m.getIntValue(VIDEO_KEYS[k][1])); } catch (_) {}
           if (!supported) return;
           var value = typeof wanted[k] === "number" ? wanted[k] : (wanted[k] ? 1 : 0);
-          if (Number(m.getIntValue(VIDEO_KEYS[k][0])) !== value) {
+          var current = Number(m.getIntValue(VIDEO_KEYS[k][0]));
+          // Spielmodus nur einschalten, wenn er aus ist - eine bewusste Wahl ("An"/"Auto") bleibt
+          if (k === "gameResponse" && current !== 0) return;
+          if (current !== value) {
             m.setIntValue(VIDEO_KEYS[k][0], value);
             changed.push(k + "=" + value);
           }

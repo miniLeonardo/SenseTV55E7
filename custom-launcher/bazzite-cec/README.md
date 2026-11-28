@@ -1,5 +1,34 @@
 # Sense CEC Bridge – Bazzite-PC / Steam Machine per TV-Fernbedienung (HDMI-CEC)
 
+## Schnellstart (Terminal auf der Steam Machine)
+
+```bash
+# 1) Paket holen bzw. aktualisieren
+git clone --depth 1 https://github.com/miniLeonardo/SenseTV55E7.git ~/SenseTV55E7 2>/dev/null \
+  || git -C ~/SenseTV55E7 pull --ff-only
+cd ~/SenseTV55E7/custom-launcher/bazzite-cec
+
+# 2) cec-ctl vorhanden? Sonst einmalig: sudo rpm-ostree install v4l-utils, neu starten, Block erneut ausfuehren
+command -v cec-ctl || echo "cec-ctl fehlt"
+
+# 3) CEC-Steuerung installieren / aktivieren
+sudo ./install.sh
+
+# 4) CEC + VRR pruefen (erwartet u. a. "Physical Address : 2.0.0.0" und "VRR ... Min: 48 Max: 60")
+sudo sense-cec-diagnose
+
+# 5) Live: am TV "Bazzite PC" waehlen und Pfeiltasten druecken
+journalctl -u sense-cec-bridge -f
+```
+
+VRR einschalten: im **Spielmodus** unter *Steam → Einstellungen → Anzeige → Variable Bildwiederholrate*;
+im **KDE-Desktop** per Terminal (Ausgangsname mit `kscreen-doctor -o` ablesen, z. B. `HDMI-A-1` oder `DP-1`):
+
+```bash
+kscreen-doctor -o
+kscreen-doctor output.HDMI-A-1.vrrpolicy.automatic
+```
+
 ## Warum die Fernbedienung bisher nicht ging
 
 Im TV-Log (Hisense 55E7NQ) erscheint auf HDMI2 bei jedem Tastendruck:

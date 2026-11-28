@@ -144,9 +144,12 @@
     // Gaming/VRR fuer den Bazzite-PC: FreeSync (VRR) + ALLM am TV einschalten; HDMI2 beim Wechsel
     // auf das erweiterte Signalformat stellen (0 Standard, 1 Erweitert, 3 Erweitert 144/240 Hz, 2 Auto).
     // FreeSync/ALLM-Schalter gibt es auf dem 55E7NQ nicht (VRR laeuft im erweiterten HDMI-Format automatisch);
-    // gameResponse = Spielmodus 0 Aus / 1 An / 2 Auto (ALLM). Nicht unterstuetzte Schalter werden uebersprungen.
+    // gameResponse = Spielmodus 0 Aus / 1 An / 2 Auto (ALLM); wird nur gesetzt, wenn er auf "Aus" steht.
+    // Nicht unterstuetzte Schalter werden uebersprungen.
     video: {
       ensure: { freesync: true, allm: true, gameResponse: 2 },
+      panel: true,              // Gaming-Kachel im Drawer (Aufloesung, Hz, VRR des Bazzite-Eingangs)
+      vrrRange: "48–60 Hz",     // laut TV-EDID (HDMI2, erweitertes Format)
       bazziteHdmiFormat: 1
     },
 

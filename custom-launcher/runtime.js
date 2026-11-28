@@ -141,6 +141,8 @@
       baseConfig.showTopButtons = senseConf.showTopButtons !== false;
       baseConfig.bazziteReadyHint = senseConf.bazziteReadyHint !== false;
       baseConfig.screensaver = senseConf.screensaver || {};
+      baseConfig.gamingPanel = !(senseConf.video && senseConf.video.panel === false);
+      baseConfig.vrrRange = String((senseConf.video && senseConf.video.vrrRange) || "");
       var wallBase = String(senseConf.wallpaperBase || "");
       if (/^file:\/\/\/hisenseUI\/var\/local\/artCache\/free-my-tv\/wallpapers\/$/.test(wallBase)) {
         baseConfig.wallpapers = (senseConf.wallpapers || []).filter(function (w) {
