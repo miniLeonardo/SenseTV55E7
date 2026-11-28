@@ -286,55 +286,6 @@ test('VRR: FreeSync/ALLM ensured when supported, HDMI format only on active HDMI
   assert.equal(cfg.SenseLauncherConfig.video.bazziteHdmiFormat, 1);
 });
 
-test('gaming panel: signal parsing and HDMI2 sampling', () => {
-  const { buildProgram } = require(path.join(ROOT, 'program.cjs'));
-  const src = buildProgram().source;
-  assert.ok(src.includes('function renderGaming(card)'));
-  assert.ok(src.includes("var gm = !qt && CONFIG.gamingPanel !== false && !!TV.gaming;"));
-  const fn = src.match(/  function gamingSignal\(info\) \{[\s\S]*?\n  \}\n/)[0];
-  const gamingSignal = new Function(fn + 'return gamingSignal;')();
-  assert.deepEqual({ ...gamingSignal(['HDMI 2', '3840x2160', '60Hz', '16:9', 'HDR10']) },
-    { res: '3840 × 2160', hz: '60 Hz', hdr: 'HDR10' });
-  assert.deepEqual({ ...gamingSignal(['1080p', '119.88 Hz']) }, { res: '1080p', hz: '120 Hz', hdr: '' });
-  assert.deepEqual({ ...gamingSignal(['3840x2160@60']) }, { res: '3840 × 2160', hz: '60 Hz', hdr: '' });
-
-  let cur = 'dmp';
-  const intervals = [];
-  const values = { 'kilby.sl2.i32.video.vrr.status.value': 1, 'kilby.sl2.i32.video.enum.hdmi.signal.format': 1,
-    'kilby.sl2.i32.video.enum.instant.game.response': 2 };
-  const sb = { setInterval: fn => { intervals.push(fn); return 1; }, _V_SDK_: { biz: {
-    source: { getCurrentPath: () => cur },
-    video: { getVideoInfo: () => ['HDMI 2', '3840x2160', '60Hz', '16:9', 'SDR'] },
-    modelJs: { getIntValue: (k, d) => (k in values ? values[k] : (d == null ? 0 : d)), setIntValue() {},
-      getStringVectorValue: () => ['', '8'], getIntVectorValue: () => [], invoke() {} }
-  } } };
-  loadInto('config.js', sb);
-  loadInto('platform-adapter.js', sb);
-  loadInto('tv-adapter.js', sb);
-  const sdk = { key: { KEYMAP: {} }, message: { on() {}, off() {} }, apc: {},
-    me: { req(mod) { return { getData(m) {
-      if (m === 'getAllInputsData') return { result: [{ sourceId: 'HDMI2', name: 'PC', sourceType: 'physicalInput', hasSignal: 1 }] };
-      return { result: [] };
-    } }; } } };
-  const tv = sb.AlvidaaNativeWebTV(sdk, { back() {}, holdScreenSaver() { return () => {}; } });
-  tv.start();
-  let g;
-  tv.gaming(x => { g = x; });
-  assert.equal(g.sample, null);
-  assert.equal(g.connected, true);
-  intervals[0]();                       // Home aktiv -> keine Messung
-  tv.gaming(x => { g = x; });
-  assert.equal(g.sample, null);
-  cur = 'HDMI2';                       // Bazzite-Eingang aktiv -> Messung
-  intervals[0]();
-  tv.gaming(x => { g = x; });
-  assert.equal(g.sample.vrr, 1);
-  assert.equal(g.sample.gameResponse, 2);
-  assert.equal(g.sample.info[1], '3840x2160');
-  assert.equal(g.title, 'Bazzite PC');
-  tv.stop();
-});
-
 test('blue key has picture-mode second function (double/long press) and CEC config', () => {
   const { buildProgram } = require(path.join(ROOT, 'program.cjs'));
   const src = buildProgram().source;

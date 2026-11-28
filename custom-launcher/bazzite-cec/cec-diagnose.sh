@@ -6,6 +6,11 @@ echo "Kernel : $(uname -r)"
 grep -h '^CEC_MODE=' /etc/default/cec-control 2>/dev/null | sed 's/^/Bazzite /' || true
 echo "cecd   : $(command -v cecd || echo 'nicht vorhanden')"
 echo "cec-ctl: $(command -v cec-ctl || echo 'nicht vorhanden')   cec-client: $(command -v cec-client || echo 'nicht vorhanden')"
+if grep -q 'amdgpu.dcfeaturemask=0x402' /proc/cmdline; then
+  echo "AMD HDMI 2.1/VRR (amdgpu.dcfeaturemask=0x402): AKTIV"
+else
+  echo "AMD HDMI 2.1/VRR (amdgpu.dcfeaturemask=0x402): aus  -> aktivieren: ujust configure-amd-hdmi21 enable, dann Neustart"
+fi
 
 echo "===== CEC-Hardware"
 if ls /dev/cec[0-9]* >/dev/null 2>&1; then
@@ -50,5 +55,5 @@ for f in /sys/kernel/debug/dri/*/*/vrr_range; do
 done
 [ ${#seen[@]} -gt 0 ] || echo "(kein vrr_range lesbar)"
 echo "Erwartet am Hisense 55E7NQ (HDMI2, erweitertes Format): Min: 48 Max: 60"
-echo "'Min: 0 Max: 0': Der TV bietet nur HDMI-Forum-VRR (kein FreeSync). amdgpu unterstuetzt das erst mit"
-echo "den HDMI-VRR-Patches (Linux 7.4 bzw. SteamOS-Kernel) - Kernel-Version oben pruefen."
+echo "'Min: 0 Max: 0': Der TV bietet nur HDMI-Forum-VRR (kein FreeSync). Unter Bazzite den experimentellen"
+echo "AMD-HDMI-2.1-Pfad aktivieren (ujust configure-amd-hdmi21 enable, Neustart) und erneut pruefen."

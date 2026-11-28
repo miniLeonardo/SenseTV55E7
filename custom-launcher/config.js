@@ -148,8 +148,6 @@
     // Nicht unterstuetzte Schalter werden uebersprungen.
     video: {
       ensure: { freesync: true, allm: true, gameResponse: 2 },
-      panel: true,              // Gaming-Kachel im Drawer (Aufloesung, Hz, VRR des Bazzite-Eingangs)
-      vrrRange: "48–60 Hz",     // laut TV-EDID (HDMI2, erweitertes Format)
       bazziteHdmiFormat: 1
     },
 

@@ -5,6 +5,10 @@ cd "$(dirname "$0")"
 
 [ "$(id -u)" -eq 0 ] || { echo "Bitte mit sudo ausfuehren: sudo ./install.sh"; exit 1; }
 
+# Diagnose-Werkzeug immer installieren (auch wenn keine CEC-Hardware vorhanden ist)
+install -d -m 0755 /usr/local/bin
+install -m 0755 cec-diagnose.sh /usr/local/bin/sense-cec-diagnose
+
 echo "== 1/5 CEC-Hardware und Werkzeuge"
 command -v python3 >/dev/null || { echo "python3 fehlt"; exit 1; }
 backend=libcec

@@ -1,6 +1,6 @@
 # Sense CEC Bridge – Bazzite-PC / Steam Machine per TV-Fernbedienung (HDMI-CEC)
 
-## Schnellstart (Terminal auf der Steam Machine)
+## Schnellstart (Terminal auf dem Bazzite-PC)
 
 ```bash
 # 1) Paket holen bzw. aktualisieren
@@ -8,21 +8,28 @@ git clone --depth 1 https://github.com/miniLeonardo/SenseTV55E7.git ~/SenseTV55E
   || git -C ~/SenseTV55E7 pull --ff-only
 cd ~/SenseTV55E7/custom-launcher/bazzite-cec
 
-# 2) cec-ctl vorhanden? Sonst einmalig: sudo rpm-ostree install v4l-utils, neu starten, Block erneut ausfuehren
-command -v cec-ctl || echo "cec-ctl fehlt"
-
-# 3) CEC-Steuerung installieren / aktivieren
+# 2) CEC einrichten (ohne CEC-Hardware nur Diagnose und Hinweis, keine Neustart-Schleife)
 sudo ./install.sh
 
-# 4) CEC + VRR pruefen (erwartet u. a. "Physical Address : 2.0.0.0" und "VRR ... Min: 48 Max: 60")
-sudo sense-cec-diagnose
+# 3) VRR: experimentellen AMD-HDMI-2.1-Pfad von Bazzite aktivieren (setzt amdgpu.dcfeaturemask=0x402)
+ujust configure-amd-hdmi21 enable
 
-# 5) Live: am TV "Bazzite PC" waehlen und Pfeiltasten druecken
-journalctl -u sense-cec-bridge -f
+# 4) Neustart, damit das Kernel-Argument greift
+systemctl reboot
 ```
 
+Nach dem Neustart pruefen:
+
+```bash
+ujust configure-amd-hdmi21 status        # erwartet: enable
+sudo sense-cec-diagnose                  # Abschnitt VRR, erwartet: HDMI-A-1: Min: 48 Max: 60
+```
+
+Zuruecknehmen: `ujust configure-amd-hdmi21 disable` und Neustart (Bazzite warnt: kann auf manchen
+Displays Flackern oder Instabilitaet verursachen).
+
 VRR einschalten: im **Spielmodus** unter *Steam → Einstellungen → Anzeige → Variable Bildwiederholrate*;
-im **KDE-Desktop** per Terminal (Ausgangsname mit `kscreen-doctor -o` ablesen, z. B. `HDMI-A-1` oder `DP-1`):
+im **KDE-Desktop** per Terminal (Ausgangsname mit `kscreen-doctor -o` ablesen, z. B. `HDMI-A-1`):
 
 ```bash
 kscreen-doctor -o
@@ -129,7 +136,7 @@ Was der TV an HDMI2 meldet (EDID aus `/vendor/tvconfig/EDID_BIN/Hisense_EDID2_4k
 | 4K@120/144, HDMI-FRL | – | – (60-Hz-Panel; 144 Hz hat nur der 55E7NQ **PRO**) |
 
 Am **TV** stellt der Custom Launcher sicher (`config.js` → `video`): HDMI2 im **erweiterten
-Signalformat** (ohne dieses kein VRR) und Spielmodus **Auto** (ALLM). Ergebnis im TV-Log
+Signalformat** (ohne dieses kein VRR) und Spielmodus mindestens **Auto** (ALLM). Ergebnis im TV-Log
 (`[Sense Launcher]: video …`, `hdmiFormat HDMI2: …`, `video@45s … "vrr":…`).
 
 Am **PC**:
@@ -137,8 +144,10 @@ Am **PC**:
 1. Steam (Spielmodus) → *Einstellungen → Anzeige* → **Variable Bildwiederholrate (VRR) aktivieren**,
    Auflösung 3840×2160 bei **60 Hz**. Im KDE-Desktop: *Systemeinstellungen → Anzeige → Adaptive Sync: Automatisch*.
 2. Kein 4K/144-Hz-(FRL-)Modus – der TV kann ihn nicht, und unter SteamOS schaltet er VRR ab.
-3. Der TV bietet nur **HDMI-Forum-VRR** (kein FreeSync). Ob der laufende Kernel das unterstützt
-   (SteamOS ab 3.8.6 für die Steam Machine), zeigt `sudo sense-cec-diagnose`: `Min: 48 Max: 60`.
+3. Der TV bietet nur **HDMI-Forum-VRR** (kein FreeSync). Mit dem Standard-Treiber erkennt amdgpu das
+   nicht (`Min: 0 Max: 0`). Bazzite hat dafür einen experimentellen AMD-HDMI-2.1-Pfad:
+   `ujust configure-amd-hdmi21 enable` (Kernel-Argument `amdgpu.dcfeaturemask=0x402`), Neustart, dann
+   `sudo sense-cec-diagnose` → erwartet `Min: 48 Max: 60`.
 4. VRR-Fenster 48–60 Hz: unter 48 fps greift kein VRR (keine Bildverdopplung), also auf 48–60 fps
    zielen. Für schnelle Spiele alternativ **1080p@120 Hz** (dann ohne VRR).
 

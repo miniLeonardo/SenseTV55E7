@@ -165,39 +165,10 @@
     }
 
     var platform = createPlatform(sdk, update);
-    // Gaming-Status des Bazzite-Eingangs: global (ueberlebt Launcher-Remounts), alle 15 s gemessen,
-    // solange HDMI2 aktiv ist. Der Drawer zeigt den letzten Stand (Launcher ist nur auf Home sichtbar).
-    var gaming = root.__senseGaming || (root.__senseGaming = { sample: null, last: "" });
-    function onBazziteSource(path) {
-      var bz = cfg().bazzite, cur = String(path || "").toUpperCase();
-      if (!bz || !bz.sourceId || cur.indexOf("HDMI") < 0) return false;
-      var id = String(bz.sourceId).toUpperCase(), port = Number(id.replace(/\D/g, "")) - 1;
-      return cur.indexOf(id) >= 0 || cur.indexOf("ID=" + port) >= 0;
-    }
-    function sampleGaming() {
-      if (typeof platform.videoStatus !== "function") return false;
-      var v = platform.videoStatus();
-      if (!onBazziteSource(v.source)) return false;
-      var info = [];
-      try {
-        var raw = root._V_SDK_.biz.video.getVideoInfo();
-        if (raw && raw.length != null) info = Array.prototype.slice.call(raw).map(String);
-      } catch (_) {}
-      gaming.sample = { at: Date.now(), info: info, vrr: v.vrr, hdmiFormat: v.hdmiFormat,
-        gameResponse: v.gameResponse, device: Array.prototype.slice.call(v.hdmiInfo || []).map(String) };
-      var line = JSON.stringify([info, v.vrr, v.hdmiFormat, v.gameResponse]);
-      if (line !== gaming.last) { gaming.last = line; platform.log("gaming " + line); }
-      return true;
-    }
     // Globale Timer; unref haelt Node (Tests) nicht am Leben, auf dem TV gibt es kein unref
     function background(timer) {
       if (timer && typeof timer.unref === "function") timer.unref();
       return timer;
-    }
-    if (!root.__senseGamingTimer && typeof root.setInterval === "function") {
-      root.__senseGamingTimer = background(root.setInterval(function () {
-        try { sampleGaming(); } catch (_) {}
-      }, 15000));
     }
 
     // Nach dem Wechsel auf den Bazzite-PC: HDMI-Signalformat (VRR) sicherstellen und Signal/VRR protokollieren.
@@ -212,7 +183,7 @@
       }, 6000));
       [12000, 45000].forEach(function (delay) {
         background(root.setTimeout(function () {
-          try { sampleGaming(); platform.log("video@" + (delay / 1000) + "s " + JSON.stringify(platform.videoStatus())); }
+          try { platform.log("video@" + (delay / 1000) + "s " + JSON.stringify(platform.videoStatus())); }
           catch (error) { report("video", error); }
         }, delay));
       });
@@ -297,15 +268,6 @@
               (vchanged.length ? " changed=" + vchanged.join(",") : ""));
           } catch (error) { report("video", error); }
         }
-      },
-      // Letzter Gaming-Stand + aktueller Signalzustand von HDMI2 fuer die Drawer-Kachel
-      gaming: function (done) {
-        var bz = cfg().bazzite || {};
-        var pc = inputs.filter(function (i) { return i.id === "source:" + bz.sourceId; })[0];
-        var s = gaming.sample;
-        done({ title: bz.title || "Bazzite PC", port: bz.sourceId || "HDMI2", connected: !!(pc && pc.connected),
-          sample: s ? { at: s.at, info: s.info.slice(), vrr: s.vrr, hdmiFormat: s.hdmiFormat,
-            gameResponse: s.gameResponse, device: Array.prototype.slice.call(s.device || []) } : null });
       },
       pictureMode: function (modes, done) {
         if (!running || typeof platform.pictureMode !== "function") { done(null); return; }
