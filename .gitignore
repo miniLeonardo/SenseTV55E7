@@ -16,6 +16,7 @@ id_rsa*
 
 # Local backups & staging
 backups/
+custom-launcher/build/
 
 # Python virtual environment & caches
 .venv/

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Bazzite-inspired geometric controller/fedora diamond emblem (original vector asset for local TV use) -->
+  <defs>
+    <linearGradient id="bazGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#8A6CFF"/>
+      <stop offset="55%" stop-color="#5B3BFF"/>
+      <stop offset="100%" stop-color="#00B4FF"/>
+    </linearGradient>
+  </defs>
+  <!-- Outer rounded diamond silhouette -->
+  <path d="M128 18 C136 18 144 21 150 27 L229 106 C241 118 241 138 229 150 L150 229 C138 241 118 241 106 229 L27 150 C15 138 15 118 27 106 L106 27 C112 21 120 18 128 18 Z"
+        fill="rgba(255,255,255,0.16)" stroke="#FFFFFF" stroke-width="10"/>
+  <!-- Stylized B/∞ gaming loop + D-pad/face accents -->
+  <circle cx="96" cy="110" r="24" fill="none" stroke="#FFFFFF" stroke-width="14"/>
+  <circle cx="154" cy="146" r="28" fill="none" stroke="#FFFFFF" stroke-width="14"/>
+  <path d="M96 86 L96 154 C96 165 105 174 116 174 L154 174" fill="none" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round"/>
+  <circle cx="164" cy="94" r="9" fill="#FFFFFF"/>
+  <circle cx="182" cy="112" r="9" fill="#00D4FF"/>
+</svg>

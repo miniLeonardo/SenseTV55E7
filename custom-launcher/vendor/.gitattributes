@@ -1,0 +1,7 @@
+free-my-tv/upstream/*.js text eol=lf
+free-my-tv/upstream/*.css text eol=lf
+free-my-tv/upstream/*.html text eol=lf
+free-my-tv/upstream/*.json text eol=lf
+free-my-tv/upstream/fonts/OFL.txt text eol=lf
+free-my-tv/upstream/symbols/LICENSE-material-symbols.txt text eol=lf
+free-my-tv/upstream/icons/*.svg text eol=lf

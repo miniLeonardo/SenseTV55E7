@@ -1,0 +1,26 @@
+{
+  "_doc": "Vektor-Logos fuer die App-Kacheln (build-icons.py). match = Teilstring des App-Namens (klein, nur a-z0-9). svg = 'si:<slug>' (Simple Icons, CC0) oder 'commons:<Dateiname>' (Wikimedia Commons). bg = Verlauf oben/unten. color = Einfaerbung (Simple Icons) bzw. 'white' fuer weisse Darstellung. scale = Anteil der Logo-Box (Standard 1.0). Logos werden nur lokal gebaut (build/ ist gitignored).",
+  "simpleIconsVersion": "13.21.0",
+  "logos": [
+    { "match": "netflix",      "svg": "commons:Netflix 2015 logo.svg",          "bg": ["#141414", "#000000"] },
+    { "match": "disney",       "svg": "commons:Disney+ logo.svg",               "bg": ["#13306B", "#071433"], "color": "white" },
+    { "match": "primevideo",   "svg": "commons:Prime Video logo (2024).svg",    "bg": ["#1A98FF", "#0B5FB8"], "color": "white" },
+    { "match": "youtube",      "svg": "commons:YouTube Logo 2017.svg",          "bg": ["#FFFFFF", "#ECECEC"] },
+    { "match": "appletv",      "svg": "si:appletv",                             "bg": ["#2C2C2E", "#0A0A0A"], "color": "#FFFFFF" },
+    { "match": "spotify",      "svg": "si:spotify",                             "bg": ["#1ED760", "#139E46"], "color": "#000000", "scale": 0.92 },
+    { "match": "ardmediathek", "svg": "commons:ARD Mediathek Logo (2021).svg",  "bg": ["#003A8C", "#001E50"], "color": "white" },
+    { "match": "zdf",          "svg": "si:zdf",                                 "bg": ["#FA7D19", "#D9600A"], "color": "#FFFFFF" },
+    { "match": "dazn",         "svg": "si:dazn",                                "bg": ["#1C1C1C", "#000000"], "color": "#FFFFFF" },
+    { "match": "paramount",    "svg": "si:paramountplus",                       "bg": ["#0064FF", "#0039A6"], "color": "#FFFFFF" },
+    { "match": "crunchyroll",  "svg": "si:crunchyroll",                         "bg": ["#F47521", "#D1550B"], "color": "#FFFFFF", "scale": 0.92 },
+    { "match": "rakuten",      "svg": "si:rakuten",                             "bg": ["#C8102E", "#8E0B20"], "color": "#FFFFFF", "scale": 0.92 },
+    { "match": "plex",         "svg": "si:plex",                                "bg": ["#282A2D", "#121314"], "color": "#EBAF00", "scale": 0.8 },
+    { "match": "amazonmusic",  "svg": "si:amazonmusic",                         "bg": ["#25D1DA", "#139EA6"], "color": "#0B1F33" },
+    { "match": "deezer",       "svg": "commons:Deezer logo, 2023.svg",          "bg": ["#FFFFFF", "#ECECEC"] },
+    { "match": "plutotv",      "svg": "commons:Pluto TV logo 2024.svg",         "bg": ["#1A1A1A", "#000000"] },
+    { "match": "xbox",         "svg": "commons:Xbox logo (2019).svg",           "bg": ["#107C10", "#0A520A"], "color": "white" },
+    { "match": "magenta",      "svg": "commons:Magenta TV Logo 2024.svg",       "bg": ["#E20074", "#A80056"], "color": "white" },
+    { "match": "zattoo",       "svg": "commons:Logo Zattoo.svg",                "bg": ["#1A1A1A", "#000000"], "color": "white" },
+    { "match": "waipu",        "svg": "commons:Waipu TV Logo 2016.svg",         "bg": ["#FFFFFF", "#ECECEC"] }
+  ]
+}

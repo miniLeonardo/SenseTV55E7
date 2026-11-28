@@ -1,0 +1,11 @@
+[Unit]
+Description=Sense CEC: nach dem Aufwachen TV einschalten und auf den PC umschalten
+After=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target
+
+[Service]
+Type=oneshot
+ExecStartPre=/usr/bin/sleep 2
+ExecStart=/usr/bin/systemctl kill --signal=SIGUSR1 sense-cec-bridge.service
+
+[Install]
+WantedBy=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate.target

@@ -1,0 +1,2 @@
+# Linux-Skripte/Dienste fuer den Bazzite-PC: immer LF (CRLF bricht bash/systemd)
+* text eol=lf

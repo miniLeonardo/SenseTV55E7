@@ -1,0 +1,14 @@
+[Unit]
+Description=Sense CEC Bridge (TV-Fernbedienung, TV wecken, Standby-Synchronisation)
+After=systemd-udev-settle.service network.target
+Wants=systemd-udev-settle.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/bin/sense-cec-bridge.py
+Restart=always
+RestartSec=3
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

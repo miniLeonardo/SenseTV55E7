@@ -1,0 +1,43 @@
+! Title: Hisense VIDAA 09.60 (55E7NQ) - Werbung & Tracking
+! Description: Sperrt Startwerbung/Werbung beim Eingangswechsel (VIDAA "ads"-Modul),
+!   Werbe-Reporting, Zuschauer-Erkennung (ACR) und Telemetrie - ohne App-Liste, App Store,
+!   Icons, Login, DRM oder App-Module zu beruehren.
+! Herkunft: ermittelt aus Firmware V0000.09.60A.Q0707 (ads-Modul, HamService/libacr, Service-Konfig).
+! Alle Regeln gelten nur fuer den TV ($client=192.168.8.202), andere Geraete bleiben unberuehrt.
+! Einbinden: AdGuard Home -> Filter -> Benutzerdefinierte Filterregeln (Abschnitt "EMPFOHLEN"
+!   komplett einfuegen; "OPTIONAL" nach Bedarf einzeln aktivieren, d. h. das "!" entfernen).
+! Pruefen: AdGuard Home -> Abfrageprotokoll, Client 192.168.8.202.
+
+! ===== EMPFOHLEN =====
+! Werbeserver des VIDAA ads-Moduls (adcode, lineitem, Startwerbung "appstartup")
+||rsc-mntz.vidaahub.com^$client=192.168.8.202
+||rsc-ads.vidaahub.com^$client=192.168.8.202
+! Werbe-Reporting / Impressionen
+||rpt-mntz.vidaahub.com^$client=192.168.8.202
+! ACR - automatische Inhaltserkennung (Unruly/Nexxen), meldet was auf dem Bildschirm laeuft
+||unruly.co^$client=192.168.8.202
+! Telemetrie: Ereignisse, A/B-Tests, Nutzungsprotokolle, Crash-/Metrik-Upload
+||evt.vidaahub.com^$client=192.168.8.202
+||abtest-tv.vidaahub.com^$client=192.168.8.202
+||archive-mmb.vidaahub.com^$client=192.168.8.202
+||datadoghq.com^$client=192.168.8.202
+! Consent-/Werbe-ID-Plattform des ads-Moduls
+||onetrust.io^$client=192.168.8.202
+
+! ===== OPTIONAL (erst testen) =====
+! Werbe-Strategie ("fetchStrategy scene=ads"); der Dienst steuert evtl. auch andere Funktionen
+!||bas.vidaahub.com^$client=192.168.8.202
+! Promotion-/Push-Nachrichten (Popups); kann auch Systemhinweise unterdruecken
+!||msg.vidaahub.com^$client=192.168.8.202
+! Empfehlungen des Original-Launchers (der Custom Launcher nutzt sie nicht)
+!||recommend-ui.vidaahub.com^$client=192.168.8.202
+! Werbe-Client-ID (ns/ads/...). ACHTUNG: Partner-API kann auch Logins einzelner Apps betreffen
+!||partner.vidaahub.com^$client=192.168.8.202
+! Firmware-Updates (OTA) sperren: schuetzt Root-Zugang + Custom Launcher vor dem Ueberschreiben,
+! verhindert aber auch Sicherheitsupdates. Bewusst entscheiden.
+!||ota-tv.vidaahub.com^$client=192.168.8.202
+!||upgrade-plc-tv.vidaahub.com^$client=192.168.8.202
+
+! ===== NICHT SPERREN (sonst fehlen Apps/Icons/Login/DRM) =====
+! img, file-dl, layout-ui, appstore-vidaa, tvmodules-vidaa, vidaa-base-auth, drm-vss,
+! pay-vidaa, app-tv, geo-bas, iot-voice, voice*.vidaahub.com

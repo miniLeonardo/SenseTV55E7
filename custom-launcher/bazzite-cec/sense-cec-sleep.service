@@ -1,0 +1,12 @@
+[Unit]
+Description=Sense CEC: vor dem Schlafen optional TV ausschalten (tv_standby_on_sleep)
+Before=sleep.target
+StopWhenUnneeded=yes
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl kill --signal=SIGUSR2 sense-cec-bridge.service
+ExecStartPost=/usr/bin/sleep 1
+
+[Install]
+WantedBy=sleep.target
