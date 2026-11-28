@@ -1,19 +1,27 @@
 #!/usr/bin/env python3
-"""Sense CEC Bridge fuer den Bazzite-PC (HDMI2 am Hisense 55E7NQ).
+"""Sense CEC Bridge fuer den Bazzite-PC / die Steam Machine an HDMI2 des Hisense 55E7NQ.
 
-- Fernbedienung -> PC: CEC <User Control Pressed/Released> werden zu Tastendruecken einer
-  virtuellen Tastatur (Linux uinput, ohne Zusatzpakete) -> Steam Big Picture per TV-Fernbedienung.
-- PC weckt TV: beim Start und nach dem Aufwachen (SIGUSR1) <Image View On> + <Active Source>,
-  d. h. TV geht an und schaltet auf den PC-Eingang.
-- TV aus -> PC: auf <Standby> vom TV wird die konfigurierte Aktion ausgefuehrt
-  (suspend | poweroff | suspend-then-hibernate | hibernate | none).
-- Optional: PC geht schlafen -> TV aus (SIGUSR2, tv_standby_on_sleep).
+Warum: Der TV leitet Fernbedienungstasten nur an ein CEC-Geraet weiter, das am Bus als
+Wiedergabegeraet angemeldet ist und sich als *aktive Quelle* gemeldet hat (TV-Log:
+"m_deviceActive=0" -> keine Weitergabe). Das Einschalten aus dem Aus klappt auch ohne diese
+Anmeldung, die Tastenweitergabe nicht.
 
-Benoetigt nur python3 und cec-client (libCEC, in Bazzite enthalten). Laeuft als root-Systemdienst
-(sense-cec-bridge.service), weil /dev/uinput und der CEC-Adapter root-Rechte brauchen.
+Funktionen:
+- meldet den PC als Wiedergabegeraet "Bazzite PC" an (oder nutzt eine bereits vorhandene
+  Anmeldung, z. B. von Valves cecd) und als aktive Quelle, sobald der TV auf HDMI2 schaltet
+- beantwortet die Anfragen des TVs (Request Active Source, Set Stream Path, Routing Change,
+  Menu Request, Give Device Power Status)
+- Fernbedienung -> PC: <User Control Pressed/Released> -> Tastendruecke (Kernel-RC oder uinput)
+- PC weckt TV (Start, nach dem Aufwachen per SIGUSR1); TV-Standby -> konfigurierbare Aktion
+
+Backends (automatisch):
+- kernel : eingebautes CEC (/dev/cec*, z. B. Steam Machine) - Empfang per ioctl, Senden per cec-ctl
+- libcec : USB-Adapter (Pulse-Eight) ueber cec-client
+
 Konfiguration: /etc/sense-cec/sense-cec.conf
 """
 import configparser
+import glob
 import os
 import re
 import select
@@ -25,7 +33,7 @@ import sys
 import time
 
 try:
-    import fcntl   # nur Linux (uinput); Logik bleibt ohne fcntl testbar
+    import fcntl   # nur Linux; die Protokoll-Logik bleibt ohne fcntl testbar
 except ImportError:  # pragma: no cover
     fcntl = None
 
@@ -45,7 +53,7 @@ KEY = {
     "KEY_INFO": 358, "KEY_EPG": 365, "KEY_RED": 398, "KEY_GREEN": 399, "KEY_YELLOW": 400, "KEY_BLUE": 401,
 }
 
-# CEC User Control Codes (HDMI-CEC 1.4, Tabelle 27) -> Standardbelegung fuer Steam Big Picture
+# CEC User Control Codes (HDMI-CEC 1.4) -> Standardbelegung fuer Steam Big Picture
 CEC_KEYS = {
     0x00: ("select", "KEY_ENTER"), 0x01: ("up", "KEY_UP"), 0x02: ("down", "KEY_DOWN"),
     0x03: ("left", "KEY_LEFT"), 0x04: ("right", "KEY_RIGHT"), 0x09: ("root_menu", "KEY_HOMEPAGE"),
@@ -63,24 +71,37 @@ CEC_KEYS = {
 }
 CEC_NAMES = {name: code for code, (name, _key) in CEC_KEYS.items()}
 
+# CEC-Opcodes
+OP_ACTIVE_SOURCE, OP_IMAGE_VIEW_ON, OP_STANDBY = 0x82, 0x04, 0x36
+OP_PRESSED, OP_RELEASED = 0x44, 0x45
+OP_ROUTING_CHANGE, OP_ROUTING_INFO, OP_REQUEST_ACTIVE, OP_SET_STREAM_PATH = 0x80, 0x81, 0x85, 0x86
+OP_MENU_REQUEST, OP_GIVE_POWER = 0x8D, 0x8F
+
 # cec-client -d 8 (TRAFFIC): "TRAFFIC: [  1234]\t>> 04:44:01"
 TRAFFIC = re.compile(r">>\s+([0-9a-fA-F])([0-9a-fA-F])((?::[0-9a-fA-F]{2})*)")
-OP_STANDBY, OP_PRESSED, OP_RELEASED = 0x36, 0x44, 0x45
 
 DEFAULTS = {
+    "backend": "auto",            # auto | kernel | libcec
+    "device": "",                 # kernel: /dev/cecN (leer = erstes gefundenes)
     "osd_name": "Bazzite PC",
     "hdmi_port": "2",
-    "adapter": "",
+    "adapter": "",                # libcec: z. B. /dev/ttyACM0
     "wake_tv_on_start": "yes",
     "on_tv_standby": "suspend",
     "tv_standby_on_sleep": "no",
+    "inject_keys": "auto",        # auto: nur wenn der Kernel die Tasten nicht selbst liefert
     "release_timeout_ms": "550",
     "cec_client": "cec-client",
+    "cec_ctl": "cec-ctl",
 }
 
 
 def log(msg):
     print("sense-cec: " + msg, flush=True)
+
+
+def truthy(value):
+    return str(value).strip().lower() in ("1", "yes", "true", "on")
 
 
 def load_config(path=CONFIG_PATH):
@@ -105,8 +126,14 @@ def load_config(path=CONFIG_PATH):
     return cfg
 
 
+def phys_addr(port):
+    """HDMI-Port am TV -> physische CEC-Adresse (2 -> 0x2000 / "2.0.0.0")."""
+    p = max(1, min(15, int(port or 1)))
+    return p << 12, "%d.0.0.0" % p
+
+
 def parse_traffic(line):
-    """Eingehende CEC-Nachricht -> (initiator, destination, [bytes]) oder None."""
+    """cec-client-Zeile -> (initiator, destination, [bytes]) fuer eingehende Nachrichten."""
     m = TRAFFIC.search(line)
     if not m:
         return None
@@ -145,95 +172,135 @@ class VirtualKeyboard:
             os.close(self.fd)
 
 
-class Bridge:
-    def __init__(self, cfg, keyboard=None, runner=subprocess.run):
-        self.cfg = cfg
-        self.keyboard = keyboard
-        self.runner = runner
-        self.pressed = None        # aktuell gedrueckter Linux-Keycode
-        self.pressed_at = 0.0
-        self.proc = None
-        self.pending = []          # Befehle an cec-client
-        self.timeout = int(cfg.get("release_timeout_ms", 550)) / 1000.0
+# --------------------------------------------------------------------------------------------
+# Kernel-CEC (linux/cec.h)
+# --------------------------------------------------------------------------------------------
+CEC_ADAP_G_CAPS = 0xC04C6100        # _IOWR('a', 0, struct cec_caps)       (76 Byte)
+CEC_ADAP_G_PHYS_ADDR = 0x80026101   # _IOR ('a', 1, __u16)
+CEC_ADAP_G_LOG_ADDRS = 0x805C6103   # _IOR ('a', 3, struct cec_log_addrs)  (92 Byte)
+CEC_RECEIVE = 0xC0386106            # _IOWR('a', 6, struct cec_msg)        (56 Byte)
+CEC_S_MODE = 0x40046109             # _IOW ('a', 9, __u32)
+CEC_MODE_INITIATOR, CEC_MODE_FOLLOWER = 0x01, 0x10
+CEC_CAP_PHYS_ADDR, CEC_CAP_RC = 1 << 0, 1 << 4
+CEC_LOG_ADDRS_FL_ALLOW_RC_PASSTHRU = 1 << 1
 
-    # --- Tasten -----------------------------------------------------------
-    def _release(self):
-        if self.pressed is not None and self.keyboard:
-            self.keyboard.emit(self.pressed, 0)
-        self.pressed = None
 
-    def key_pressed(self, cec_code, now=None):
-        now = time.monotonic() if now is None else now
-        name = self.cfg["keymap"].get(cec_code)
-        if not name:
-            return None
-        code = KEY[name]
-        if self.pressed == code:
-            if self.keyboard:
-                self.keyboard.emit(code, 2)   # Wiederholung waehrend die Taste gehalten wird
-        else:
-            self._release()
-            if self.keyboard:
-                self.keyboard.emit(code, 1)
-            self.pressed = code
-        self.pressed_at = now
-        return name
-
-    def key_released(self):
-        self._release()
-
-    def tick(self, now=None):
-        now = time.monotonic() if now is None else now
-        if self.pressed is not None and now - self.pressed_at > self.timeout:
-            self._release()   # manche TVs senden kein <User Control Released>
-
-    # --- Nachrichten vom TV -------------------------------------------------
-    def handle_line(self, line, now=None):
-        msg = parse_traffic(line)
-        if not msg:
-            return None
-        initiator, dest, data = msg
-        if not data:
-            return None
-        op = data[0]
-        if op == OP_PRESSED and len(data) > 1:
-            return ("key", self.key_pressed(data[1], now))
-        if op == OP_RELEASED:
-            self.key_released()
-            return ("release", None)
-        if op == OP_STANDBY and initiator == 0:   # Standby vom TV (logische Adresse 0)
-            self.key_released()
-            return ("standby", self.on_tv_standby())
+def parse_cec_msg(buf):
+    """struct cec_msg -> (initiator, destination, [bytes]) oder None."""
+    length = struct.unpack_from("I", buf, 16)[0]
+    if not 1 <= length <= 16:
         return None
+    msg = list(buf[32:32 + length])
+    return msg[0] >> 4, msg[0] & 0x0F, msg[1:]
 
-    def on_tv_standby(self):
-        action = self.cfg.get("on_tv_standby", "suspend").strip()
-        if action not in ("suspend", "poweroff", "suspend-then-hibernate", "hibernate"):
-            log("TV-Standby empfangen, keine Aktion")
-            return "none"
-        log("TV-Standby empfangen -> systemctl " + action)
-        self.runner(["systemctl", action], check=False)
-        return action
 
-    # --- Befehle an den TV --------------------------------------------------
-    def send(self, *commands):
-        for c in commands:
-            if self.proc and self.proc.stdin:
-                self.proc.stdin.write(c + "\n")
-                self.proc.stdin.flush()
-            else:
-                self.pending.append(c)
+class KernelBackend:
+    name = "kernel"
 
-    def wake_tv(self):
-        log("wecke TV und melde PC als aktive Quelle")
-        self.send("on 0", "as")
+    def __init__(self, cfg, runner=subprocess.run):
+        self.cfg = cfg
+        self.runner = runner
+        self.device = cfg.get("device") or (sorted(glob.glob("/dev/cec[0-9]*")) or [""])[0]
+        if not self.device:
+            raise RuntimeError("kein Kernel-CEC-Geraet (/dev/cec*) gefunden")
+        self.fd = None
+        self.pa, self.pa_text = phys_addr(cfg.get("hdmi_port", 2))
+        self.kernel_rc = False
+
+    def ctl(self, *args):
+        cmd = [self.cfg.get("cec_ctl", "cec-ctl"), "-d", self.device] + list(args)
+        result = self.runner(cmd, check=False, capture_output=True, text=True)
+        if getattr(result, "returncode", 0) not in (0, None):
+            log("cec-ctl %s -> Code %s %s" % (" ".join(args), result.returncode, (result.stderr or "").strip()[:200]))
+        return result
+
+    def open(self):
+        self.fd = os.open(self.device, os.O_RDWR | os.O_NONBLOCK)
+        fcntl.ioctl(self.fd, CEC_S_MODE, struct.pack("I", CEC_MODE_INITIATOR | CEC_MODE_FOLLOWER))
+        self.ensure_registered()
+
+    def state(self):
+        caps = bytearray(76)
+        fcntl.ioctl(self.fd, CEC_ADAP_G_CAPS, caps)
+        pa = bytearray(2)
+        fcntl.ioctl(self.fd, CEC_ADAP_G_PHYS_ADDR, pa)
+        las = bytearray(92)
+        fcntl.ioctl(self.fd, CEC_ADAP_G_LOG_ADDRS, las)
+        capabilities = struct.unpack_from("I", caps, 68)[0]
+        return {
+            "driver": bytes(caps[0:32]).split(b"\0")[0].decode(errors="replace"),
+            "caps": capabilities,
+            "pa": struct.unpack("H", bytes(pa))[0],
+            "la_mask": struct.unpack_from("H", las, 4)[0],
+            "flags": struct.unpack_from("I", las, 12)[0],
+        }
+
+    def ensure_registered(self):
+        """Als Wiedergabegeraet anmelden, falls noch keine logische Adresse belegt ist."""
+        st = self.state()
+        if st["la_mask"] == 0:
+            args = ["--playback", "--osd-name", self.cfg.get("osd_name", "Bazzite PC")[:14]]
+            if st["pa"] == 0xFFFF and st["caps"] & CEC_CAP_PHYS_ADDR:
+                args += ["--phys-addr", self.pa_text]
+            log("melde PC als Wiedergabegeraet an (" + " ".join(args) + ")")
+            self.ctl(*args)
+            time.sleep(1.0)
+            st = self.state()
+        else:
+            log("logische Adresse bereits belegt (Maske 0x%04x) - vorhandene Anmeldung wird genutzt" % st["la_mask"])
+        if st["pa"] != 0xFFFF:
+            self.pa = st["pa"]
+            self.pa_text = "%d.%d.%d.%d" % (st["pa"] >> 12, (st["pa"] >> 8) & 15, (st["pa"] >> 4) & 15, st["pa"] & 15)
+        self.kernel_rc = bool(st["caps"] & CEC_CAP_RC and st["flags"] & CEC_LOG_ADDRS_FL_ALLOW_RC_PASSTHRU)
+        log("Adapter %s (%s), physische Adresse %s, Kernel-Tastenweitergabe: %s"
+            % (self.device, st["driver"], self.pa_text, "ja" if self.kernel_rc else "nein"))
+
+    def fileno(self):
+        return self.fd
+
+    def read(self):
+        buf = bytearray(56)
+        try:
+            fcntl.ioctl(self.fd, CEC_RECEIVE, buf)
+        except OSError:
+            return []
+        msg = parse_cec_msg(buf)
+        return [msg] if msg else []
+
+    # --- Senden ---
+    def active_source(self):
+        self.ctl("--to", "15", "--active-source", "phys-addr=" + self.pa_text)
+
+    def image_view_on(self):
+        self.ctl("--to", "0", "--image-view-on")
+
+    def menu_status(self, dest):
+        self.ctl("--to", str(dest), "--menu-status", "menu-state=activated")
+
+    def power_status(self, dest):
+        self.ctl("--to", str(dest), "--report-power-status", "pwr-state=on")
 
     def tv_standby(self):
-        if self.cfg.get("tv_standby_on_sleep", "no").lower() in ("1", "yes", "true", "on"):
-            log("PC geht schlafen -> TV Standby")
-            self.send("standby 0")
+        self.ctl("--to", "0", "--standby")
 
-    # --- Hauptschleife ------------------------------------------------------
+    def close(self):
+        if self.fd is not None:
+            os.close(self.fd)
+
+
+class LibcecBackend:
+    """USB-Adapter ueber cec-client; libCEC beantwortet Protokollanfragen selbst."""
+    name = "libcec"
+    kernel_rc = False
+
+    def __init__(self, cfg):
+        self.cfg = cfg
+        self.proc = None
+        self.pending = []
+        self.ready = False
+        self.started = 0.0
+        self.pa, self.pa_text = phys_addr(cfg.get("hdmi_port", 2))
+
     def command_line(self):
         cmd = [self.cfg.get("cec_client", "cec-client"), "-t", "p", "-d", "8",
                "-o", self.cfg.get("osd_name", "Bazzite PC")[:14]]
@@ -245,50 +312,240 @@ class Bridge:
             cmd.append(adapter)
         return cmd
 
-    def run(self):
-        signal.signal(signal.SIGUSR1, lambda *_: self.wake_tv())
-        signal.signal(signal.SIGUSR2, lambda *_: self.tv_standby())
-        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-        if self.cfg.get("wake_tv_on_start", "yes").lower() in ("1", "yes", "true", "on"):
-            self.pending += ["on 0", "as"]
+    def open(self):
         cmd = self.command_line()
         log("starte " + " ".join(shlex.quote(c) for c in cmd))
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.STDOUT, text=True, bufsize=1)
-        ready, started = False, time.monotonic()
+        self.started = time.monotonic()
+
+    def fileno(self):
+        return self.proc.stdout.fileno()
+
+    def send(self, *commands):
+        if not self.ready:
+            self.pending += list(commands)
+            return
+        for c in commands:
+            self.proc.stdin.write(c + "\n")
+            self.proc.stdin.flush()
+
+    def poll(self):
+        if self.proc and self.proc.poll() is not None:
+            raise RuntimeError("cec-client beendet (Code %s)" % self.proc.returncode)
+        if not self.ready and time.monotonic() - self.started > 6:
+            self._ready()
+
+    def _ready(self):
+        self.ready = True
+        pending, self.pending = self.pending, []
+        self.send(*pending)
+
+    def read(self):
+        line = self.proc.stdout.readline()
+        if not line:
+            return []
+        if not self.ready and ("waiting for input" in line or "CEC client registered" in line):
+            self._ready()
+        msg = parse_traffic(line)
+        return [msg] if msg else []
+
+    def active_source(self):
+        self.send("as")
+
+    def image_view_on(self):
+        self.send("on 0")
+
+    def menu_status(self, dest):
+        pass   # libCEC antwortet selbst
+
+    def power_status(self, dest):
+        pass
+
+    def tv_standby(self):
+        self.send("standby 0")
+
+    def close(self):
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+
+
+# --------------------------------------------------------------------------------------------
+# Protokoll-Logik (backend-unabhaengig, testbar)
+# --------------------------------------------------------------------------------------------
+class Bridge:
+    def __init__(self, cfg, keyboard=None, runner=subprocess.run, backend=None):
+        self.cfg = cfg
+        self.keyboard = keyboard
+        self.runner = runner
+        self.backend = backend
+        self.pressed = None
+        self.pressed_at = 0.0
+        self.active = False
+        self.timeout = int(cfg.get("release_timeout_ms", 550)) / 1000.0
+
+    @property
+    def pa(self):
+        return self.backend.pa if self.backend else phys_addr(self.cfg.get("hdmi_port", 2))[0]
+
+    def inject(self):
+        mode = self.cfg.get("inject_keys", "auto").strip().lower()
+        if mode == "auto":
+            return not (self.backend and self.backend.kernel_rc)
+        return truthy(mode)
+
+    # --- Tasten ---
+    def _release(self):
+        if self.pressed is not None and self.keyboard and self.inject():
+            self.keyboard.emit(self.pressed, 0)
+        self.pressed = None
+
+    def key_pressed(self, cec_code, now=None):
+        now = time.monotonic() if now is None else now
+        name = self.cfg["keymap"].get(cec_code)
+        if not name:
+            return None
+        code = KEY[name]
+        if self.keyboard and self.inject():
+            if self.pressed == code:
+                self.keyboard.emit(code, 2)
+            else:
+                if self.pressed is not None:
+                    self.keyboard.emit(self.pressed, 0)
+                self.keyboard.emit(code, 1)
+        self.pressed = code
+        self.pressed_at = now
+        return name
+
+    def key_released(self):
+        self._release()
+
+    def tick(self, now=None):
+        now = time.monotonic() if now is None else now
+        if self.pressed is not None and now - self.pressed_at > self.timeout:
+            self._release()   # manche TVs senden kein <User Control Released>
+
+    # --- Nachrichten ---
+    def become_active(self):
+        self.active = True
+        if self.backend:
+            self.backend.active_source()
+
+    def handle_message(self, initiator, dest, data, now=None):
+        if not data:
+            return None
+        op, args = data[0], data[1:]
+        pa_arg = (args[0] << 8 | args[1]) if len(args) >= 2 else None
+        if op == OP_PRESSED and args:
+            if not self.active:
+                self.active = True   # TV schickt Tasten -> wir sind offensichtlich die Quelle
+            return ("key", self.key_pressed(args[0], now))
+        if op == OP_RELEASED:
+            self.key_released()
+            return ("release", None)
+        if op == OP_STANDBY and initiator == 0:
+            self.key_released()
+            self.active = False
+            return ("standby", self.on_tv_standby())
+        if op == OP_SET_STREAM_PATH and pa_arg == self.pa:
+            self.become_active()
+            return ("active", "set_stream_path")
+        if op == OP_ROUTING_CHANGE and len(args) >= 4:
+            new = args[2] << 8 | args[3]
+            if new == self.pa:
+                self.become_active()
+                return ("active", "routing_change")
+            self.active = False
+            return ("inactive", "routing_change")
+        if op == OP_ROUTING_INFO and pa_arg == self.pa:
+            self.become_active()
+            return ("active", "routing_info")
+        if op == OP_REQUEST_ACTIVE and self.active:
+            self.become_active()
+            return ("active", "request_active_source")
+        if op == OP_ACTIVE_SOURCE and pa_arg is not None and pa_arg != self.pa:
+            self.active = False
+            return ("inactive", "other_source")
+        if op == OP_MENU_REQUEST and dest != 15:
+            if self.backend:
+                self.backend.menu_status(initiator)
+            return ("menu_status", initiator)
+        if op == OP_GIVE_POWER and dest != 15:
+            if self.backend:
+                self.backend.power_status(initiator)
+            return ("power_status", initiator)
+        return None
+
+    def on_tv_standby(self):
+        action = self.cfg.get("on_tv_standby", "suspend").strip()
+        if action not in ("suspend", "poweroff", "suspend-then-hibernate", "hibernate"):
+            log("TV-Standby empfangen, keine Aktion")
+            return "none"
+        log("TV-Standby empfangen -> systemctl " + action)
+        self.runner(["systemctl", action], check=False)
+        return action
+
+    def wake_tv(self):
+        log("wecke TV und melde PC als aktive Quelle")
+        if self.backend:
+            if isinstance(self.backend, KernelBackend):
+                try:
+                    self.backend.ensure_registered()   # nach dem Aufwachen ist die Anmeldung oft weg
+                except OSError as exc:
+                    log("Anmeldung fehlgeschlagen: %s" % exc)
+            self.backend.image_view_on()
+        self.become_active()
+
+    def sleep_tv(self):
+        if truthy(self.cfg.get("tv_standby_on_sleep", "no")) and self.backend:
+            log("PC geht schlafen -> TV Standby")
+            self.backend.tv_standby()
+
+    # --- Hauptschleife ---
+    def run(self):
+        signal.signal(signal.SIGUSR1, lambda *_: self.wake_tv())
+        signal.signal(signal.SIGUSR2, lambda *_: self.sleep_tv())
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+        self.backend.open()
+        if truthy(self.cfg.get("wake_tv_on_start", "yes")):
+            self.wake_tv()
+        last_check = time.monotonic()
         try:
             while True:
-                r, _, _ = select.select([self.proc.stdout], [], [], 0.1)
+                r, _, _ = select.select([self.backend.fileno()], [], [], 0.1)
                 self.tick()
-                if not ready and time.monotonic() - started > 6:   # Rueckfall, falls keine Bereit-Meldung
-                    ready = True
-                    pending, self.pending = self.pending, []
-                    self.send(*pending)
+                if hasattr(self.backend, "poll"):
+                    self.backend.poll()
+                if isinstance(self.backend, KernelBackend) and time.monotonic() - last_check > 30:
+                    last_check = time.monotonic()
+                    if self.backend.state()["la_mask"] == 0:
+                        log("Anmeldung verloren - neu anmelden")
+                        self.backend.ensure_registered()
                 if not r:
-                    if self.proc.poll() is not None:
-                        raise RuntimeError("cec-client beendet (Code %s)" % self.proc.returncode)
                     continue
-                line = self.proc.stdout.readline()
-                if not line:
-                    continue
-                if not ready and ("waiting for input" in line or "CEC client registered" in line):
-                    ready = True
-                    pending, self.pending = self.pending, []
-                    self.send(*pending)
-                result = self.handle_line(line)
-                if result and result[0] == "key" and result[1]:
-                    log("Taste " + result[1])
+                for initiator, dest, data in self.backend.read():
+                    result = self.handle_message(initiator, dest, data)
+                    if result and result[0] != "release":
+                        log("%s %s" % result)
         finally:
             self._release()
-            if self.proc and self.proc.poll() is None:
-                self.proc.terminate()
+            self.backend.close()
+
+
+def make_backend(cfg):
+    choice = cfg.get("backend", "auto").strip().lower()
+    if choice == "kernel" or (choice == "auto" and glob.glob("/dev/cec[0-9]*")):
+        return KernelBackend(cfg)
+    return LibcecBackend(cfg)
 
 
 def main():
     cfg = load_config()
+    backend = make_backend(cfg)
+    log("Backend: " + backend.name)
     keyboard = VirtualKeyboard(cfg.get("osd_name", "Bazzite PC") + " CEC", [KEY[k] for k in cfg["keymap"].values()])
     try:
-        Bridge(cfg, keyboard).run()
+        Bridge(cfg, keyboard, backend=backend).run()
     finally:
         keyboard.close()
 

@@ -1,68 +1,66 @@
-# Sense CEC Bridge – Bazzite-PC per TV-Fernbedienung (HDMI-CEC)
+# Sense CEC Bridge – Bazzite-PC / Steam Machine per TV-Fernbedienung (HDMI-CEC)
 
-Ein kleiner Dienst für den Bazzite-PC an **HDMI2** des Hisense 55E7NQ:
+## Warum die Fernbedienung bisher nicht ging
+
+Im TV-Log (Hisense 55E7NQ) erscheint auf HDMI2 bei jedem Tastendruck:
+
+```
+cec: app-internal-cec.cpp:1069:onKeyEvent(): m_deviceActive=0 ...
+```
+
+Der TV gibt Tasten nur an ein CEC-Gerät weiter, das sich am Bus als **Wiedergabegerät angemeldet**
+und als **aktive Quelle** (physische Adresse `2.0.0.0`) gemeldet hat. Das Einschalten aus dem
+Aus funktioniert auch ohne diese Anmeldung (die CEC-Hardware des PCs reagiert auf die
+Einschalt-Nachricht des TVs) – die Tastenweitergabe nicht. Genau diese Anmeldung übernimmt dieser Dienst.
+
+## Funktionen
 
 | Funktion | Ablauf |
 |---|---|
-| **Fernbedienung → PC** | Pfeile, OK, Zurück, Play/Pause, Ziffern und Farbtasten der TV-Fernbedienung werden zu Tastendrücken einer virtuellen Tastatur → Steam Big Picture lässt sich mit der TV-Fernbedienung bedienen. |
-| **PC weckt den TV** | Nach Boot und Aufwachen sendet der PC *Image View On* + *Active Source*: TV geht an und schaltet auf HDMI2. |
-| **TV aus → PC** | Auf *Standby* vom TV führt der PC die eingestellte Aktion aus: Ruhemodus (Standard), Suspend-then-hibernate, Ruhezustand oder Herunterfahren. |
-| **Name am TV** | Der PC meldet sich als „Bazzite PC“ (OSD-Name). |
+| Anmeldung | PC meldet sich als Wiedergabegerät „Bazzite PC“; eine bereits vorhandene Anmeldung (z. B. Valves `cecd`) wird weiterverwendet |
+| Aktive Quelle | Sobald der TV auf HDMI2 schaltet (*Routing Change*, *Set Stream Path*, *Request Active Source*), meldet sich der PC als aktive Quelle → TV leitet die Tasten weiter |
+| TV-Anfragen | *Menu Request* → „Menü aktiv“, *Give Device Power Status* → „an“ |
+| Fernbedienung → PC | Pfeile, OK, Zurück, Medientasten, Ziffern, Farbtasten → Tastendrücke (Steam Big Picture). Liefert der Kernel die Tasten selbst (CEC-RC), erzeugt der Dienst keine doppelten |
+| PC weckt TV | Nach Boot/Aufwachen *Image View On* + *Active Source* |
+| TV aus → PC | konfigurierbar (`on_tv_standby`); `none`, wenn das schon ein anderer Dienst erledigt |
 
-Die passenden TV-Schalter (CEC an, *Geräte automatisch einschalten*, *TV automatisch einschalten*,
-*Geräte automatisch ausschalten*) setzt der Custom Launcher beim Start selbst (`config.js` → `cec.ensure`).
+Backends (automatisch gewählt):
 
-## Voraussetzung: CEC-Hardware am PC
+- **kernel** – eingebautes CEC (`/dev/cec*`, z. B. Steam Machine). Empfang per Kernel-Schnittstelle,
+  Senden per `cec-ctl` (Paket `v4l-utils`). Mehrere Programme dürfen das Gerät gleichzeitig nutzen,
+  vorhandene CEC-Dienste bleiben aktiv.
+- **libcec** – USB-Adapter (Pulse-Eight) über `cec-client`. Der Adapter kann nur von einem Programm
+  genutzt werden; der Installer bietet an, andere CEC-Dienste zu deaktivieren.
 
-Grafikkarten-HDMI-Ausgänge unterstützen CEC praktisch nie. Es braucht einen CEC-Adapter, z. B. den
-**Pulse-Eight USB-CEC-Adapter** (HDMI-Durchschleifung zwischen PC und TV + USB zum PC).
-Prüfen: `lsusb | grep -i pulse` bzw. `cec-client -l`.
-
-> Stand am TV (28.11.2026): Der TV sieht auf HDMI2 aktuell **kein angemeldetes CEC-Gerät**. Das passt zu
-> einem Adapter im *autonomen Modus* (weckt den PC, schickt ihm beim TV-Standby eine Schlaftaste),
-> ohne dass libCEC läuft. Mit diesem Dienst meldet sich der PC richtig am Bus an.
-
-## Installation
+## Installation (auf dem PC)
 
 ```bash
-# auf dem Bazzite-PC, im Ordner custom-launcher/bazzite-cec
+cd custom-launcher/bazzite-cec
 sudo ./install.sh
 ```
 
-Das Skript prüft `cec-client` (libCEC; falls es fehlt: `rpm-ostree install libcec`, neu starten),
-listet den Adapter, **deaktiviert auf Nachfrage andere CEC-Dienste** (der Adapter kann nur von einem
-Programm gleichzeitig genutzt werden) und aktiviert:
+Danach am TV auf „Bazzite PC“ schalten und die Pfeiltasten drücken. Kontrolle:
 
-- `sense-cec-bridge.service` – der eigentliche Dienst
-- `sense-cec-resume.service` – nach dem Aufwachen TV wecken
-- `sense-cec-sleep.service` – vor dem Schlafen optional TV ausschalten
+```bash
+journalctl -u sense-cec-bridge -f     # zeigt "active routing_change" und jede Taste
+sudo sense-cec-diagnose               # Adapter, Anmeldung, Topologie, Eingabegeräte, VRR
+```
 
-Live-Protokoll: `journalctl -u sense-cec-bridge -f` (jede Taste wird protokolliert).
+Im TV-Log muss danach statt `m_deviceActive=0` ein aktives Gerät stehen; der Custom Launcher
+protokolliert beim Start zusätzlich die CEC-Geräteliste (`[Sense Launcher]: cec … devices=[…]`).
 
 ## Konfiguration (`/etc/sense-cec/sense-cec.conf`)
 
 ```ini
 [bridge]
+backend = auto                 # auto | kernel | libcec
 on_tv_standby = suspend        # suspend | suspend-then-hibernate | hibernate | poweroff | none
-tv_standby_on_sleep = no       # PC schläft -> TV aus
-wake_tv_on_start = yes         # Boot/Aufwachen -> TV an + HDMI2
+inject_keys = auto             # auto | yes | no
 [keys]
 red = KEY_F1                   # Umbelegung je Taste, "none" = ignorieren
 ```
 
 Danach `sudo systemctl restart sense-cec-bridge`.
-
-### Herunterfahren statt Ruhemodus?
-
-`on_tv_standby = poweroff` fährt den PC beim Ausschalten des TVs komplett herunter. **Aber:** Aus dem
-ausgeschalteten Zustand kann der TV den PC per CEC meist **nicht** wieder starten (der USB-Adapter hat
-dann keinen Strom). Empfohlene Varianten:
-
-1. **`suspend-then-hibernate`** – erst Ruhemodus (TV weckt den PC wie bisher), nach
-   `HibernateDelaySec` (z. B. 2 h, in `/etc/systemd/sleep.conf.d/`) Ruhezustand mit 0 W.
-2. **`poweroff` + Wake-on-LAN** – Wake-on-LAN im BIOS aktivieren; der Custom Launcher kann beim Wählen
-   von „Bazzite PC“ eine Weck-URL aufrufen (`config.js` → `bazzite.wakeUrl`, z. B. ein WoL-Dienst
-   auf dem Server wie UpSnap oder ein Home-Assistant-Webhook).
 
 ## Tastenbelegung (Standard)
 
@@ -73,15 +71,28 @@ dann keinen Strom). Empfohlene Varianten:
 | Play, Pause, Stop, ⏪ ⏩ | Medientasten |
 | Ziffern 0–9 | 0–9 |
 | Rot / Grün / Gelb / Blau | F1 / F2 / F3 / F4 |
-| Menü-Tasten (falls der TV sie weitergibt) | Home / Menü |
 
-Welche Tasten der TV überhaupt per CEC weitergibt, entscheidet die TV-Firmware (Lautstärke steuert
-immer der TV selbst).
+Lautstärke steuert immer der TV selbst; welche weiteren Tasten der TV per CEC weitergibt, bestimmt die TV-Firmware.
+
+## VRR mit der Steam Machine / Bazzite
+
+Am **TV** stellt der Custom Launcher sicher (`config.js` → `video`): FreeSync (VRR) an, ALLM an und
+beim Wechsel auf „Bazzite PC“ HDMI2 im **erweiterten Signalformat** (Voraussetzung für VRR).
+Das Ergebnis steht im TV-Log (`[Sense Launcher]: video …`, `hdmiFormat HDMI2: …`, `video@45s … "vrr":…`).
+
+Am **PC**:
+
+1. Steam (Spielmodus) → *Einstellungen → Anzeige* → **Variable Bildwiederholrate (VRR) aktivieren**.
+2. Den optionalen **4K/144-Hz-HDMI-Modus (FRL) nicht aktivieren** – laut aktuellen Berichten schaltet
+   er unter SteamOS/Linux VRR ab.
+3. Prüfen: `sudo sense-cec-diagnose` zeigt unter „VRR“ den vom TV gemeldeten Bereich
+   (z. B. `Min: 48 Max: 120`). `Min: 0 Max: 0` heißt: der TV meldet über HDMI2 kein VRR.
+4. Am TV zeigt die Spielleiste (Game Bar) bzw. das Info-Menü während eines Spiels „VRR“ an.
 
 ## Entfernen
 
 ```bash
-sudo ./uninstall.sh   # aktiviert vorher deaktivierte CEC-Dienste wieder
+sudo ./uninstall.sh   # aktiviert ggf. deaktivierte CEC-Dienste wieder
 ```
 
-Tests der Protokoll-Logik (ohne Adapter): `python3 -m unittest test_bridge.py`
+Tests der Protokoll-Logik (ohne Hardware): `python3 -m unittest test_bridge.py`

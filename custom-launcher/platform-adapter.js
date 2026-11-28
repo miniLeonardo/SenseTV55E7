@@ -31,6 +31,15 @@
       tvAutoOn: "kilby.sl2.i32.cec.remote.tv",             // Geraet (PC) darf den TV einschalten
       deviceStandby: "kilby.sl2.i32.cec.tv.standby"        // Geraete gehen mit dem TV in Standby
     };
+    // Gaming/VRR: FreeSync (VRR), ALLM (automatischer Spielmodus), HDMI-Signalformat je Eingang
+    // (0 Standard, 1 Erweitert, 3 Erweitert 144/240 Hz, 2 Auto; nur am aktiven HDMI-Eingang setzbar)
+    var VIDEO_KEYS = {
+      freesync: ["kilby.sl2.i32.video.freesync.mode.enable", "kilby.sl2.i32.video.freesync.mode.supported"],
+      allm: ["kilby.sl2.i32.video.allm.mode.enable", "kilby.sl2.i32.video.allm.mode.supported"],
+      // Spielmodus (Instant Game Response): 0 Aus, 1 An, 2 Auto (per ALLM vom PC)
+      gameResponse: ["kilby.sl2.i32.video.enum.instant.game.response", "kilby.sl2.i32.video.instant.game.response.supported"]
+    };
+    var HDMI_FORMAT = "kilby.sl2.i32.video.enum.hdmi.signal.format";
     var PICTURE_GET = "kilby.sl2.i32.video.enum.picture.adjustment";
     var PICTURE_SET = "kilby.sl2.action.video.set.picture.adjustment";
     function model() {
@@ -227,6 +236,55 @@
           }
         });
         return changed;
+      },
+      // VRR-/Gaming-Status fuer Diagnose
+      videoStatus: function () {
+        var m = model(), out = {};
+        function read(key, getter) {
+          try { return m[getter || "getIntValue"](key); } catch (_) { return null; }
+        }
+        Object.keys(VIDEO_KEYS).forEach(function (k) {
+          out[k] = read(VIDEO_KEYS[k][0]);
+          out[k + "Supported"] = read(VIDEO_KEYS[k][1]);
+        });
+        out.gameMode = read("kilby.sl2.i32.video.game.mode.enable");
+        out.vrr = read("kilby.sl2.i32.video.vrr.status.value");
+        out.refreshRateMode = read("kilby.i32.video.refresh.rate.mode");
+        out.hdmiFormat = read(HDMI_FORMAT);
+        try { out.formatSupport = m.getIntVectorValue("kilby.sl2.vint32.cec.hdmi.format.support", []); } catch (_) { out.formatSupport = null; }
+        try { out.hdmiInfo = m.getStringVectorValue("kilby.sl2.str.video.hdmi.info", []); } catch (_) { out.hdmiInfo = null; }
+        try { out.source = root._V_SDK_.biz.source.getCurrentPath(); } catch (_) { out.source = ""; }
+        return out;
+      },
+      // FreeSync/ALLM einschalten (nur wenn vom TV unterstuetzt); liefert die Aenderungen
+      ensureVideo: function (wanted) {
+        var m = model(), changed = [];
+        Object.keys(wanted || {}).forEach(function (k) {
+          if (!has(VIDEO_KEYS, k)) return;
+          var supported = 1;
+          try { supported = Number(m.getIntValue(VIDEO_KEYS[k][1])); } catch (_) {}
+          if (!supported) return;
+          var value = typeof wanted[k] === "number" ? wanted[k] : (wanted[k] ? 1 : 0);
+          if (Number(m.getIntValue(VIDEO_KEYS[k][0])) !== value) {
+            m.setIntValue(VIDEO_KEYS[k][0], value);
+            changed.push(k + "=" + value);
+          }
+        });
+        return changed;
+      },
+      // HDMI-Signalformat des AKTIVEN HDMI-Eingangs setzen (z. B. 1 = Erweitert fuer VRR)
+      hdmiFormat: function (sourceId, value) {
+        var m = model(), current = "";
+        try { current = String(root._V_SDK_.biz.source.getCurrentPath() || ""); } catch (_) {}
+        var cur = current.toUpperCase(), wantedId = String(sourceId || "").toUpperCase();
+        var portIndex = Number(wantedId.replace(/\D/g, "")) - 1;   // HDMI2 -> rec://plain/hdmi?id=1
+        if (cur.indexOf("HDMI") < 0 || (wantedId && cur.indexOf(wantedId) < 0 && cur.indexOf("ID=" + portIndex) < 0)) {
+          return "skip (source " + current + ")";
+        }
+        var before = Number(m.getIntValue(HDMI_FORMAT));
+        if (before === Number(value)) return "unchanged " + before;
+        m.setIntValue(HDMI_FORMAT, Number(value));
+        return before + " -> " + value;
       },
       // Bildmodus zyklisch weiterschalten (Werte wie Stock: 0 Dynamisch, 1 Standard, 3 Kino Tag, 9 Filmmaker ...)
       pictureMode: function (modes) {

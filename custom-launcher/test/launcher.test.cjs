@@ -250,6 +250,37 @@ test('CEC switches are ensured via modelJs and picture mode cycles', () => {
   assert.equal(p.pictureMode([1, 3, 9, 0]), 1);
 });
 
+test('VRR: FreeSync/ALLM ensured when supported, HDMI format only on active HDMI2', () => {
+  const values = {
+    'kilby.sl2.i32.video.freesync.mode.enable': 0, 'kilby.sl2.i32.video.freesync.mode.supported': 1,
+    'kilby.sl2.i32.video.allm.mode.enable': 1, 'kilby.sl2.i32.video.allm.mode.supported': 1,
+    'kilby.sl2.i32.video.enum.hdmi.signal.format': 0, 'kilby.sl2.i32.video.vrr.status.value': 0
+  };
+  let path = 'launcher';
+  const sb = { _V_SDK_: { biz: {
+    source: { getCurrentPath: () => path },
+    modelJs: {
+      getIntValue: (k, d) => (k in values ? values[k] : d), setIntValue: (k, v) => { values[k] = v; },
+      getStringVectorValue: () => [], getIntVectorValue: () => [1, 1, 1, 0, 0], invoke() {}
+    }
+  } } };
+  loadInto('platform-adapter.js', sb);
+  const sdk = { key: { KEYMAP: {} }, message: { on() {}, off() {} }, apc: {}, me: { req() { return { getData() { return { result: [] }; } }; } } };
+  const p = sb.AlvidaaNativePlatform(sdk, () => {});
+  assert.deepEqual(Array.from(p.ensureVideo({ freesync: true, allm: true })), ['freesync=1']);
+  assert.equal(p.videoStatus().freesync, 1);
+  assert.match(p.hdmiFormat('HDMI2', 1), /^skip/);
+  path = 'rec://plain/hdmi?id=0';                       // HDMI1 aktiv -> nicht anfassen
+  assert.match(p.hdmiFormat('HDMI2', 1), /^skip/);
+  path = 'rec://plain/hdmi?id=1';                       // HDMI2 aktiv
+  assert.equal(p.hdmiFormat('HDMI2', 1), '0 -> 1');
+  assert.equal(values['kilby.sl2.i32.video.enum.hdmi.signal.format'], 1);
+  assert.equal(p.hdmiFormat('HDMI2', 1), 'unchanged 1');
+  const cfg = {};
+  loadInto('config.js', cfg);
+  assert.equal(cfg.SenseLauncherConfig.video.bazziteHdmiFormat, 1);
+});
+
 test('blue key has picture-mode second function (double/long press) and CEC config', () => {
   const { buildProgram } = require(path.join(ROOT, 'program.cjs'));
   const src = buildProgram().source;

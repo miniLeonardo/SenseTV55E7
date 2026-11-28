@@ -22,7 +22,8 @@ Free-My-TV-Frontends (`free-my-tv-web-50u7dse`). Alle eigenen Dateien liegen unt
 | Wetter | Open-Meteo direkt aus dem Launcher (einziger erlaubter externer Abruf), Ort Solingen |
 | Tasten | Hamburger/Menü (409) → Schnelleinstellungen; Rot = Eingänge, Grün = Bazzite, Gelb = Jellyfin, Blau = TV-Einstellungen, **Blau 2× bzw. halten = Bildmodus** (Standard → Kino Tag → Filmmaker → Dynamisch) |
 | HDMI-CEC (TV) | Launcher stellt beim Start CEC an, „Geräte autom. ein/aus“ und „TV autom. einschalten“ sicher und protokolliert erkannte CEC-Geräte |
-| HDMI-CEC (PC) | `custom-launcher/bazzite-cec/`: Fernbedienung → Steam Big Picture, PC weckt TV, TV-Standby → Ruhemodus/Herunterfahren (siehe dortige README) |
+| HDMI-CEC (PC) | `custom-launcher/bazzite-cec/`: meldet den PC als Wiedergabegerät/aktive Quelle an (Voraussetzung für die Tastenweitergabe des TVs, TV-Log `m_deviceActive=0`), Fernbedienung → Steam Big Picture, PC weckt TV, TV-Standby-Aktion; Kernel-CEC (`/dev/cec*`, Steam Machine) oder libCEC (USB-Adapter) |
+| VRR / Gaming | HDMI2 im erweiterten Signalformat (beim Wechsel auf Bazzite sichergestellt), Spielmodus „Auto“ (ALLM); VRR läuft auf dem 55E7NQ ohne eigenen Schalter. Diagnose im TV-Log (`video …`) und am PC (`sense-cec-diagnose`) |
 | Werbung/Tracking | Eigener Launcher ohne Werbekacheln; AdGuard-Liste `custom-launcher/adguard/vidaa-blocklist.txt` für Startwerbung (`ads`-Modul), ACR (`acr.unruly.co`) und Telemetrie |
 
 ## 2. Anpassen (`custom-launcher/config.js`)
@@ -41,6 +42,7 @@ Free-My-TV-Frontends (`free-my-tv-web-50u7dse`). Alle eigenen Dateien liegen unt
 | Buttons oben rechts | `showTopButtons` (Standard `false`, da redundant zum Drawer) |
 | Bazzite-Hinweis | `bazziteReadyHint` |
 | CEC-Schalter des TVs | `cec.ensure` |
+| Gaming/VRR | `video.ensure` (`gameResponse`: 0 Aus, 1 An, 2 Auto), `video.bazziteHdmiFormat` (0 Standard, 1 Erweitert, 3 Erweitert 144/240 Hz, 2 Auto) |
 
 Neue Vektor-Logos: Eintrag in `custom-launcher/logos.json` (`match`, `svg` = `si:<slug>` oder `commons:<Datei>`, `bg`, optional `color`/`scale`).
 
@@ -93,5 +95,7 @@ Der Launcher schreibt über den Stock-Logger nach `/var/log/log.txt` (Präfix `[
 ## 7. Offene Punkte
 
 - AdGuard-Liste in AdGuard Home (`192.168.8.62`) eintragen; der DNS-Server blockt bereits allgemeine Werbedomains, die VIDAA-Hosts aber noch nicht.
-- Bazzite-CEC-Paket auf dem PC installieren (CEC-Adapter erforderlich; der TV sieht derzeit kein angemeldetes CEC-Gerät an HDMI2).
+- Bazzite-CEC-Paket auf dem PC installieren (`sudo ./install.sh`). Einschalten per CEC funktioniert bereits;
+  für die Fernbedienung muss sich der PC als aktive Quelle anmelden (TV-Log zeigt bisher `m_deviceActive=0`, `devices=[]`).
+- Am PC in Steam VRR aktivieren und den 4K/144-Hz-FRL-Modus meiden (schaltet VRR ab).
 - Optional: Jellyfin-Reihe „Weiterschauen“ (benötigt API-Schlüssel), Entscheidung über OTA-Sperre.

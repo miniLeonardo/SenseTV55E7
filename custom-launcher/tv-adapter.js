@@ -165,6 +165,23 @@
     }
 
     var platform = createPlatform(sdk, update);
+    // Nach dem Wechsel auf den Bazzite-PC: HDMI-Signalformat (VRR) sicherstellen und Signal/VRR protokollieren.
+    // Laeuft ueber globale Timer weiter, auch wenn die Launcher-Route waehrenddessen deaktiviert wird.
+    function afterBazziteSwitch(sourceId) {
+      var video = cfg().video || {}, format = video.bazziteHdmiFormat;
+      if (typeof platform.videoStatus !== "function") return;
+      root.setTimeout(function () {
+        try {
+          if (format != null && format !== "") platform.log("hdmiFormat " + sourceId + ": " + platform.hdmiFormat(sourceId, format));
+        } catch (error) { report("hdmiFormat", error); }
+      }, 6000);
+      [12000, 45000].forEach(function (delay) {
+        root.setTimeout(function () {
+          try { platform.log("video@" + (delay / 1000) + "s " + JSON.stringify(platform.videoStatus())); }
+          catch (error) { report("video", error); }
+        }, delay);
+      });
+    }
     // Optional: Weck-URL (z. B. Wake-on-LAN-Dienst) beim Wechsel auf den Bazzite-PC aufrufen
     function wakePc() {
       var url = cfg().bazzite && cfg().bazzite.wakeUrl;
@@ -236,6 +253,15 @@
               (changed.length ? " changed=" + changed.join(",") : ""));
           } catch (error) { report("cec", error); }
         }
+        // Gaming/VRR: FreeSync + ALLM sicherstellen und Status protokollieren
+        var video = cfg().video;
+        if (video && typeof platform.videoStatus === "function") {
+          try {
+            var vchanged = video.ensure ? platform.ensureVideo(video.ensure) : [];
+            platform.log("video " + JSON.stringify(platform.videoStatus()) +
+              (vchanged.length ? " changed=" + vchanged.join(",") : ""));
+          } catch (error) { report("video", error); }
+        }
       },
       pictureMode: function (modes, done) {
         if (!running || typeof platform.pictureMode !== "function") { done(null); return; }
@@ -254,11 +280,14 @@
       inputs: function (done) { done(inputs.map(function (input) { return Object.assign({}, input); })); },
       launch: function (id, _params, done) {
         action(function () {
+          var bz = cfg().bazzite;
           if (Object.prototype.hasOwnProperty.call(shortcutSources, id)) {
             wakePc();
+            afterBazziteSwitch(shortcutSources[id]);
             return platform.changeSource(shortcutSources[id], true);
           }
           if (Object.prototype.hasOwnProperty.call(sourceIds, id)) {
+            if (bz && sourceIds[id] === bz.sourceId) afterBazziteSwitch(sourceIds[id]);
             return platform.changeSource(sourceIds[id]);
           }
           if (Object.prototype.hasOwnProperty.call(appIds, id)) {
